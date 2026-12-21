@@ -33,13 +33,28 @@ public class EmailService {
         message.setTo(to);
         message.setSubject("Reset your password");
         message.setText("""
-                Welcome to ProjectM.
+                Someone asked to reset the password of your ProjectM account.
 
                 Reset your password:
                 %s
 
                 This link expires in 30 minutes.
                 """.formatted(link));
+        
+        mailSender.send(message);
+    }
+    
+    public void sendAlreadyRegisteredEmail(String to) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(from);
+        message.setTo(to);
+        message.setSubject("You already have a ProjectM account");
+        message.setText("""
+                Someone tried to register a ProjectM account with this email, but you already have one.
+
+                If it was you, log in as usual, or reset your password if you forgot it.
+                If it was not you, no action is needed.
+                """);
         
         mailSender.send(message);
     }

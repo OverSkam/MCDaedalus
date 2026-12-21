@@ -8,12 +8,20 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import overskam.projectM.model.User;
 import overskam.projectM.repository.jpa.UserRepository;
+import overskam.projectM.service.EmailService;
 
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -24,6 +32,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AuthFlowIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private MockMvc mockMvc;
+    
+    @MockitoBean
+    private EmailService emailService;
     
     @Autowired
     private UserRepository userRepository;
@@ -103,5 +114,44 @@ class AuthFlowIntegrationTest extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(credentials(email, "longPassword")))
                 .andExpect(status().isOk());
+    }
+    
+    @Test
+    @DisplayName("Tells an unverified account from a missing one only to who knows the password")
+    void hidesUnverifiedAccountFromStrangers() throws Exception {
+        String email = UUID.randomUUID() + "@test.com";
+        saveUser(email, false);
+        
+        login(email, "wrongPassword").andExpect(status().isUnauthorized());
+        login(UUID.randomUUID() + "@test.com", "wrongPassword").andExpect(status().isUnauthorized());
+        login(email, "longPassword").andExpect(status().isForbidden());
+    }
+    
+    @Test
+    @DisplayName("Answers the same for a free and for a taken email")
+    void hidesTakenEmailOnRegistration() throws Exception {
+        String taken = UUID.randomUUID() + "@test.com";
+        saveUser(taken, true);
+        
+        String takenAnswer = register(taken);
+        String freeAnswer = register(UUID.randomUUID() + "@test.com");
+        
+        assertEquals(freeAnswer, takenAnswer);
+        verify(emailService).sendAlreadyRegisteredEmail(taken);
+        verify(emailService, never()).sendVerificationEmail(eq(taken), any());
+    }
+    
+    private ResultActions login(String email, String password) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(credentials(email, password)));
+    }
+    
+    private String register(String email) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(credentials(email, "longPassword")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
     }
 }

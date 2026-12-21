@@ -2,10 +2,8 @@ package overskam.projectM.service;
 
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,7 +13,6 @@ import overskam.projectM.dto.PasswordResetRequest;
 import overskam.projectM.dto.RegisterRequest;
 import overskam.projectM.enums.TokenType;
 import overskam.projectM.exception.InvalidRequestException;
-import overskam.projectM.model.CustomUserDetails;
 import overskam.projectM.model.User;
 import overskam.projectM.model.VerificationToken;
 import overskam.projectM.repository.jpa.UserRepository;
@@ -30,44 +27,61 @@ import java.util.UUID;
 @Service
 @AllArgsConstructor
 public class AuthService {
+    private static final String DUMMY_PASSWORD = "no-such-user-password";
+    
     private final PasswordEncoder passwordEncoder;
     private final UserRepository userRepository;
     private final VerificationTokenRepository tokenRepository;
     private final EmailService emailService;
     private final TokenVersionService tokenVersionService;
-    private final CustomUserDetailsService userDetailsService;
-    private final AuthenticationManager authenticationManager;
     private final JwtUtil jwtUtil;
     
     @Transactional
     public String login(LoginRequest loginRequest) {
-        UserDetails userDetails = userDetailsService.loadUserByUsername(loginRequest.email());
-        User user = ((CustomUserDetails) userDetails).getUser();
+        User user = userRepository.findByEmail(loginRequest.email()).orElse(null);
         
+        if (user == null) {
+            // Spend the same time as a real check, so timing does not tell whether the account exists
+            passwordEncoder.encode(DUMMY_PASSWORD);
+            throw new BadCredentialsException("Invalid credentials");
+        }
+        
+        if (!passwordEncoder.matches(loginRequest.password(), user.getPassword()))
+            throw new BadCredentialsException("Invalid credentials");
+        
+        // Checked after the password: only the owner of the account may learn that it is not verified
         if (!user.getEnabled())
             throw new DisabledException("Please verify your email");
         
-        authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(userDetails.getUsername(), loginRequest.password())
-        );
-        return jwtUtil.generateToken(userDetails.getUsername(), user.getId(), user.getTokenVersion());
+        return jwtUtil.generateToken(user.getEmail(), user.getId(), user.getTokenVersion());
     }
-
+    
+    /**
+     * Answers the same way whether or not the email is taken. The owner of the mailbox gets the
+     * difference by email instead.
+     */
     @Transactional
     public void register(RegisterRequest registerRequest) {
-        if (userRepository.findByEmail(registerRequest.email()).isPresent())
-            throw new InvalidRequestException("Invalid email address!");
-
+        String encodedPassword = passwordEncoder.encode(registerRequest.password());
+        
+        Optional<User> existing = userRepository.findByEmail(registerRequest.email());
+        if (existing.isPresent()) {
+            log.info("Registration attempt for existing user with id: {}", existing.get().getId());
+            if (existing.get().getEnabled())
+                emailService.sendAlreadyRegisteredEmail(existing.get().getEmail());
+            else
+                sendVerification(existing.get());
+            return;
+        }
+        
         User user = new User();
         user.setEmail(registerRequest.email());
         user.setEnabled(false);
-        user.setPassword(passwordEncoder.encode(registerRequest.password()));
+        user.setPassword(encodedPassword);
         userRepository.save(user);
         log.info("User with id: {} was registered", user.getId());
-
-        VerificationToken token = createNewTokenForUser(user, TokenType.EMAIL_VERIFICATION);
-
-        emailService.sendVerificationEmail(user.getEmail(), token.getToken());
+        
+        sendVerification(user);
     }
     
     @Transactional
@@ -89,9 +103,7 @@ public class AuthService {
         Optional<User> user = userRepository.findByEmail(email);
         if (user.isPresent() && !user.get().getEnabled()) {
             log.info("Unverified user with id: {} requesting new verification email", user.get().getId());
-            VerificationToken verificationToken = createNewTokenForUser(user.get(), TokenType.EMAIL_VERIFICATION);
-            
-            emailService.sendVerificationEmail(user.get().getEmail(), verificationToken.getToken());
+            sendVerification(user.get());
         } else
             log.info("User doesn't exist or already verified");
     }
@@ -122,6 +134,11 @@ public class AuthService {
         tokenRepository.delete(verificationToken);
         tokenVersionService.bumpVersion(user.getId());
         log.info("User with id: {} has changed his password", user.getId());
+    }
+    
+    private void sendVerification(User user) {
+        VerificationToken token = createNewTokenForUser(user, TokenType.EMAIL_VERIFICATION);
+        emailService.sendVerificationEmail(user.getEmail(), token.getToken());
     }
     
     private VerificationToken createNewTokenForUser(User user, TokenType type) {
