@@ -3,13 +3,10 @@ package overskam.projectM;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.AmqpException;
-import org.springframework.amqp.core.*;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Bean;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
@@ -50,22 +47,6 @@ class CompileFlowIntegrationTest extends AbstractIntegrationTest {
     
     @Autowired
     private PluginBuildRepository pluginBuildRepository;
-    
-    @TestConfiguration
-    static class TestQueue {
-        
-        @Bean
-        Queue compileTestQueue() {
-            return QueueBuilder.durable(RabbitMqNames.COMPILE_TASK_QUEUE).build();
-        }
-        
-        @Bean
-        Binding compileTestBinding(Queue compileTestQueue, DirectExchange compileExchange) {
-            return BindingBuilder.bind(compileTestQueue)
-                    .to(compileExchange)
-                    .with(RabbitMqNames.COMPILE_REQUEST_ROUTING_KEY);
-        }
-    }
     
     @Test
     @DisplayName("Puts the compile task on the queue after the build is saved")

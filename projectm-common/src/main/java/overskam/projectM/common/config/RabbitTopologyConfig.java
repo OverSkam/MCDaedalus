@@ -1,4 +1,4 @@
-package overskam.projectM.worker.config;
+package overskam.projectM.common.config;
 
 import org.springframework.amqp.core.*;
 import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
@@ -7,6 +7,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import overskam.projectM.common.mq.RabbitMqNames;
 
+/**
+ * Declared by both applications: whichever starts first creates the queues, so a message can never
+ * be published to an exchange that has no queue behind it.
+ */
 @Configuration
 public class RabbitTopologyConfig {
     
