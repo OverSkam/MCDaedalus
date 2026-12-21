@@ -1,4 +1,4 @@
-package overskam.projectM.model;
+package overskam.projectM.common.model;
 
 import org.springframework.data.annotation.Id;
 import lombok.Data;

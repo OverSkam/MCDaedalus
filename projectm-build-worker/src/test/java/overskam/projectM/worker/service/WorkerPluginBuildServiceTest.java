@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import overskam.projectM.common.enums.BuildStatus;
 import overskam.projectM.worker.AbstractWorkerIntegrationTest;
 import overskam.projectM.worker.config.JpaAuditingConfig;
-import overskam.projectM.worker.model.PluginBuild;
+import overskam.projectM.common.model.PluginBuild;
 import overskam.projectM.worker.repository.jpa.PluginBuildRepository;
 
 import java.util.ArrayList;
@@ -20,7 +20,7 @@ import java.util.concurrent.*;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
+@DataJpaTest
 @Import({JpaAuditingConfig.class, WorkerPluginBuildService.class})
 class WorkerPluginBuildServiceTest extends AbstractWorkerIntegrationTest {
     

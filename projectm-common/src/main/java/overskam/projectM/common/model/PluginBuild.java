@@ -1,4 +1,4 @@
-package overskam.projectM.worker.model;
+package overskam.projectM.common.model;
 
 import jakarta.persistence.*;
 import lombok.Data;

@@ -1,6 +1,7 @@
 package overskam.projectM.model;
 
 import jakarta.persistence.*;
+import overskam.projectM.common.model.AbstractModel;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import overskam.projectM.enums.TokenType;

@@ -10,7 +10,7 @@ import org.testcontainers.containers.GenericContainer;
 import overskam.projectM.common.enums.BuildStatus;
 import overskam.projectM.dto.ArtifactResponse;
 import overskam.projectM.exception.NotFoundException;
-import overskam.projectM.model.PluginBuild;
+import overskam.projectM.common.model.PluginBuild;
 import overskam.projectM.repository.jpa.PluginBuildRepository;
 import overskam.projectM.service.PluginBuildService;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;

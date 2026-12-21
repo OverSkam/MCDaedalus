@@ -18,7 +18,7 @@ import overskam.projectM.dto.BuildResponse;
 import overskam.projectM.exception.InvalidRequestException;
 import overskam.projectM.exception.NotFoundException;
 import overskam.projectM.exception.OwnershipException;
-import overskam.projectM.model.PluginBuild;
+import overskam.projectM.common.model.PluginBuild;
 import overskam.projectM.repository.jpa.PluginBuildRepository;
 import overskam.projectM.repository.mongo.ProjectRepository;
 import overskam.projectM.util.SortingUtil;

@@ -12,7 +12,7 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 import overskam.projectM.common.dto.CompileTaskMessage;
 import overskam.projectM.common.mq.RabbitMqNames;
-import overskam.projectM.worker.model.Project;
+import overskam.projectM.common.model.Project;
 import overskam.projectM.worker.repository.mongo.ProjectRepository;
 import overskam.projectM.worker.service.ArtifactStorageService;
 import overskam.projectM.worker.service.WorkerPluginBuildService;

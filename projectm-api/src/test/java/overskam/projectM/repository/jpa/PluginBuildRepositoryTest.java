@@ -10,7 +10,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import overskam.projectM.AbstractIntegrationTest;
 import overskam.projectM.common.enums.BuildStatus;
 import overskam.projectM.config.JpaAuditingConfig;
-import overskam.projectM.model.PluginBuild;
+import overskam.projectM.common.model.PluginBuild;
 
 import java.util.UUID;
 

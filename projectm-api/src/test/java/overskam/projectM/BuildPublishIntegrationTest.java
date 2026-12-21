@@ -8,7 +8,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import overskam.projectM.common.dto.CompileTaskMessage;
 import overskam.projectM.dto.BuildQueuedResponse;
-import overskam.projectM.model.Project;
+import overskam.projectM.common.model.Project;
 import overskam.projectM.repository.jpa.PluginBuildRepository;
 import overskam.projectM.repository.mongo.ProjectRepository;
 import overskam.projectM.service.BuildQueuePublisher;

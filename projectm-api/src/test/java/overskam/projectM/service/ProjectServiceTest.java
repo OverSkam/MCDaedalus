@@ -17,7 +17,7 @@ import overskam.projectM.dto.*;
 import overskam.projectM.exception.InvalidRequestException;
 import overskam.projectM.exception.NotFoundException;
 import overskam.projectM.exception.OwnershipException;
-import overskam.projectM.model.Project;
+import overskam.projectM.common.model.Project;
 import overskam.projectM.repository.mongo.ProjectRepository;
 
 import java.util.*;

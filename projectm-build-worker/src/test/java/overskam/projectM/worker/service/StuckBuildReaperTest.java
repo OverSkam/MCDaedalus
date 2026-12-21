@@ -8,7 +8,7 @@ import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 import overskam.projectM.common.enums.BuildStatus;
 import overskam.projectM.worker.AbstractWorkerIntegrationTest;
-import overskam.projectM.worker.model.PluginBuild;
+import overskam.projectM.common.model.PluginBuild;
 import overskam.projectM.worker.repository.jpa.PluginBuildRepository;
 
 import java.time.LocalDateTime;
@@ -16,7 +16,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
+@DataJpaTest
 @Import(StuckBuildReaper.class)
 class StuckBuildReaperTest extends AbstractWorkerIntegrationTest {
     

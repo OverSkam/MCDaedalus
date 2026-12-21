@@ -7,7 +7,7 @@ import org.springframework.boot.data.mongodb.test.autoconfigure.DataMongoTest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import overskam.projectM.AbstractIntegrationTest;
-import overskam.projectM.model.Project;
+import overskam.projectM.common.model.Project;
 import overskam.projectM.util.SortingUtil;
 
 import java.time.LocalDateTime;

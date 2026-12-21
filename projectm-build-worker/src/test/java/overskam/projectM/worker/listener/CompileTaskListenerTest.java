@@ -15,7 +15,7 @@ import overskam.projectM.common.dto.CompileTaskMessage;
 import overskam.projectM.common.enums.BuildStatus;
 import overskam.projectM.common.mq.RabbitMqNames;
 import overskam.projectM.worker.AbstractWorkerIntegrationTest;
-import overskam.projectM.worker.model.PluginBuild;
+import overskam.projectM.common.model.PluginBuild;
 import overskam.projectM.worker.repository.jpa.PluginBuildRepository;
 import overskam.projectM.worker.repository.mongo.ProjectRepository;
 
@@ -27,10 +27,7 @@ import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-@SpringBootTest(properties = {
-        "spring.jpa.hibernate.ddl-auto=create-drop",
-        "spring.data.mongodb.auto-index-creation=false"
-})
+@SpringBootTest(properties = "spring.data.mongodb.auto-index-creation=false")
 class CompileTaskListenerTest extends AbstractWorkerIntegrationTest {
     
     @ServiceConnection

@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import overskam.projectM.common.dto.ProjectDeletedMessage;
 import overskam.projectM.common.mq.RabbitMqNames;
-import overskam.projectM.worker.model.PluginBuild;
+import overskam.projectM.common.model.PluginBuild;
 import overskam.projectM.worker.repository.jpa.PluginBuildRepository;
 import overskam.projectM.worker.service.ArtifactStorageService;
 

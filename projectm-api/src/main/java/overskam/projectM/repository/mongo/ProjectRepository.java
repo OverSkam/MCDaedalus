@@ -4,7 +4,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.data.mongodb.repository.Query;
-import overskam.projectM.model.Project;
+import overskam.projectM.common.model.Project;
 
 import java.util.Optional;
 import java.util.UUID;
