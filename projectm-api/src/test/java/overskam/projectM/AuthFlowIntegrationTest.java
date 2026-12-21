@@ -24,6 +24,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -139,6 +140,38 @@ class AuthFlowIntegrationTest extends AbstractIntegrationTest {
         assertEquals(freeAnswer, takenAnswer);
         verify(emailService).sendAlreadyRegisteredEmail(taken);
         verify(emailService, never()).sendVerificationEmail(eq(taken), any());
+    }
+    
+    @Test
+    @DisplayName("Stops password guessing for one account without blocking other accounts")
+    void limitsLoginAttempts() throws Exception {
+        String email = UUID.randomUUID() + "@test.com";
+        saveUser(email, true);
+        
+        for (int i = 0; i < 10; i++)
+            login(email, "wrongPassword").andExpect(status().isUnauthorized());
+        
+        login(email, "longPassword")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"));
+        createAndLogin();
+    }
+    
+    @Test
+    @DisplayName("Limits mail to one address, whether or not the account exists")
+    void limitsMailPerAddress() throws Exception {
+        String email = UUID.randomUUID() + "@test.com";
+        
+        for (int i = 0; i < 3; i++)
+            forgotPassword(email).andExpect(status().isOk());
+        
+        forgotPassword(email.toUpperCase()).andExpect(status().isTooManyRequests());
+    }
+    
+    private ResultActions forgotPassword(String email) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/forgot-password")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\": \"%s\"}".formatted(email)));
     }
     
     private ResultActions login(String email, String password) throws Exception {

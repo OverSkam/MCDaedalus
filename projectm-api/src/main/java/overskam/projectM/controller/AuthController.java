@@ -1,14 +1,17 @@
 package overskam.projectM.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import overskam.projectM.config.RateLimitProperties;
 import overskam.projectM.dto.*;
 import overskam.projectM.model.CustomUserDetails;
 import overskam.projectM.service.AuthService;
+import overskam.projectM.service.RateLimiter;
 import overskam.projectM.service.TokenVersionService;
 
 @Slf4j
@@ -18,10 +21,15 @@ import overskam.projectM.service.TokenVersionService;
 public class AuthController {
     private final AuthService authService;
     private final TokenVersionService tokenVersionService;
+    private final RateLimiter rateLimiter;
+    private final RateLimitProperties limits;
     
     @PostMapping("/login")
-    public ResponseEntity<ApiResponse<LoginResponse>> login(@RequestBody @Valid LoginRequest loginRequest) {
+    public ResponseEntity<ApiResponse<LoginResponse>> login(@RequestBody @Valid LoginRequest loginRequest, HttpServletRequest request) {
         log.info("Logging in user...");
+        // Per address and account together, so nobody can lock another user out from elsewhere
+        rateLimiter.check("login", request.getRemoteAddr() + ":" + loginRequest.email(), limits.loginPerAccount());
+        rateLimiter.check("login-ip", request.getRemoteAddr(), limits.loginPerIp());
         
         return ResponseEntity.ok(
                 new ApiResponse<>(
@@ -32,8 +40,10 @@ public class AuthController {
     }
     
     @PostMapping("/register")
-    public ResponseEntity<ApiResponse<Void>> register(@RequestBody @Valid RegisterRequest registerRequest) {
+    public ResponseEntity<ApiResponse<Void>> register(@RequestBody @Valid RegisterRequest registerRequest, HttpServletRequest request) {
         log.info("Registering user...");
+        rateLimiter.check("register", request.getRemoteAddr(), limits.registerPerIp());
+        rateLimiter.check("mail", registerRequest.email(), limits.mailPerEmail());
         authService.register(registerRequest);
         return ResponseEntity.ok(new ApiResponse<>("User has been registered", null));
     }
@@ -47,8 +57,9 @@ public class AuthController {
     }
     
     @PostMapping("/resend-verification")
-    public ResponseEntity<ApiResponse<Void>> resendVerification(@RequestBody @Valid EmailRequest emailRequest) {
+    public ResponseEntity<ApiResponse<Void>> resendVerification(@RequestBody @Valid EmailRequest emailRequest, HttpServletRequest request) {
         log.info("User is trying to get new verification email");
+        checkMailLimits(emailRequest, request);
         authService.resendVerification(emailRequest);
         
         return ResponseEntity.ok(
@@ -59,8 +70,9 @@ public class AuthController {
     }
     
     @PostMapping("/forgot-password")
-    public ResponseEntity<ApiResponse<Void>> requestPasswordReset(@RequestBody @Valid EmailRequest emailRequest) {
-        log.info("User is requesting password reset for account with email: {}", emailRequest.email());
+    public ResponseEntity<ApiResponse<Void>> requestPasswordReset(@RequestBody @Valid EmailRequest emailRequest, HttpServletRequest request) {
+        log.info("User is requesting password reset");
+        checkMailLimits(emailRequest, request);
         authService.requestPasswordReset(emailRequest);
         
         return ResponseEntity.ok(
@@ -82,5 +94,10 @@ public class AuthController {
     public ResponseEntity<ApiResponse<Void>> logoutAll(@AuthenticationPrincipal CustomUserDetails principal) {
         tokenVersionService.bumpVersion(principal.getUser().getId());
         return ResponseEntity.ok(new ApiResponse<>("All sessions revoked", null));
+    }
+    
+    private void checkMailLimits(EmailRequest emailRequest, HttpServletRequest request) {
+        rateLimiter.check("mail-ip", request.getRemoteAddr(), limits.mailPerIp());
+        rateLimiter.check("mail", emailRequest.email(), limits.mailPerEmail());
     }
 }

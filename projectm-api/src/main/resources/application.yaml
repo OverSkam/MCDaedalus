@@ -57,6 +57,22 @@ app:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173}
   jwt:
     secret: ${JWT_TOKEN_SECRET}
+  rate-limit:
+    login-per-account:
+      limit: ${RATE_LIMIT_LOGIN_PER_ACCOUNT:10}
+      window: 15m
+    login-per-ip:
+      limit: ${RATE_LIMIT_LOGIN_PER_IP:100}
+      window: 15m
+    register-per-ip:
+      limit: ${RATE_LIMIT_REGISTER_PER_IP:10}
+      window: 1h
+    mail-per-email:
+      limit: ${RATE_LIMIT_MAIL_PER_EMAIL:3}
+      window: 15m
+    mail-per-ip:
+      limit: ${RATE_LIMIT_MAIL_PER_IP:20}
+      window: 1h
   storage:
     bucket: ${S3_BUCKET:projectm-artifacts}
     region: ${S3_REGION:us-east-1}

@@ -16,6 +16,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import overskam.projectM.dto.ApiResponse;
 import overskam.projectM.exception.ApiException;
+import overskam.projectM.exception.TooManyRequestsException;
 
 import java.util.Map;
 import java.util.Objects;
@@ -38,6 +39,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             body = new ApiResponse<>(message, null);
         }
         return super.handleExceptionInternal(e, body, headers, statusCode, request);
+    }
+
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTooManyRequests(TooManyRequestsException e) {
+        return ResponseEntity.status(e.getStatus())
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(e.getRetryAfterSeconds()))
+                .body(new ApiResponse<>(e.getMessage(), null));
     }
 
     @ExceptionHandler(ApiException.class)
