@@ -81,6 +81,12 @@ app:
     mail-per-ip:
       limit: ${RATE_LIMIT_MAIL_PER_IP:20}
       window: 1h
+    builds-per-user:
+      limit: ${RATE_LIMIT_BUILDS_PER_USER:100}
+      window: 1h
+  limits:
+    projects-per-user: ${LIMIT_PROJECTS_PER_USER:50}
+    project-size: ${LIMIT_PROJECT_SIZE:2MB}
   storage:
     bucket: ${S3_BUCKET:projectm-artifacts}
     region: ${S3_REGION:us-east-1}

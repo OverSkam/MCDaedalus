@@ -2,6 +2,7 @@ package overskam.projectM.config;
 
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.AllArgsConstructor;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
@@ -14,14 +15,17 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import overskam.projectM.dto.ApiResponse;
 import overskam.projectM.filter.JwtFilter;
+import overskam.projectM.filter.RequestSizeFilter;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.springframework.security.config.Customizer.withDefaults;
 
 @Configuration
+@EnableConfigurationProperties(ProjectLimits.class)
 @AllArgsConstructor
 public class SecurityConfig {
     private final JwtFilter jwtFilter;
+    private final RequestSizeFilter requestSizeFilter;
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -51,6 +55,7 @@ public class SecurityConfig {
                         ).permitAll()
                         .anyRequest().authenticated()
                 )
+                .addFilterBefore(requestSizeFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
     }

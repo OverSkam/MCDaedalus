@@ -9,16 +9,22 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.domain.*;
 import overskam.projectM.common.dto.ProjectDeletedMessage;
+import overskam.projectM.config.ProjectLimits;
 import overskam.projectM.dto.*;
 import overskam.projectM.exception.InvalidRequestException;
 import overskam.projectM.exception.NotFoundException;
 import overskam.projectM.exception.OwnershipException;
+import overskam.projectM.exception.PayloadTooLargeException;
 import overskam.projectM.common.model.Project;
 import overskam.projectM.repository.mongo.ProjectRepository;
+
+import org.springframework.util.unit.DataSize;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.*;
 
@@ -32,6 +38,11 @@ class ProjectServiceTest {
     private ProjectRepository projectRepository;
     @Mock
     private CleanupTaskPublisher cleanupTaskPublisher;
+    
+    @Spy
+    private ProjectLimits limits = new ProjectLimits(2, DataSize.ofKilobytes(1));
+    @Spy
+    private ProjectDataValidator dataValidator = new ProjectDataValidator(limits, JsonMapper.builder().build());
     
     @InjectMocks
     private ProjectService projectService;
@@ -558,6 +569,41 @@ class ProjectServiceTest {
         project.setOwnerId(UUID.randomUUID());
         when(projectRepository.findById(projectId)).thenReturn(Optional.of(project));
         return project;
+    }
+    
+    @Nested
+    @DisplayName("Limits")
+    class LimitsTest {
+        private final UUID userId = UUID.randomUUID();
+        
+        @Test
+        @DisplayName("Refuses a project above the limit per user")
+        void refusesTooManyProjects() {
+            when(projectRepository.countByOwnerId(userId)).thenReturn(2L);
+            
+            assertThrowsExactly(InvalidRequestException.class, () -> projectService.createProject(userId, "Third"));
+            verify(projectRepository, never()).save(any(Project.class));
+        }
+        
+        @Test
+        @DisplayName("Refuses a project above the size limit")
+        void refusesTooLargeProject() {
+            assertThrowsExactly(PayloadTooLargeException.class, () -> projectService.replaceProjectData(
+                    userId, "abc123", new ReplaceProjectDataRequest(Map.of("text", "x".repeat(1100))), null));
+            verifyNoInteractions(projectRepository);
+        }
+        
+        @Test
+        @DisplayName("Refuses keys and nesting that Mongo cannot store")
+        void refusesUnstorableData() {
+            Map<String, Object> deep = Map.of();
+            for (int i = 0; i < 100; i++)
+                deep = Map.of("a", deep);
+            
+            for (Map<String, Object> data : List.of(Map.<String, Object>of("list", List.of(Map.of("a.b", 1))), deep))
+                assertThrowsExactly(InvalidRequestException.class, () -> projectService.replaceProjectData(
+                        userId, "abc123", new ReplaceProjectDataRequest(data), null));
+        }
     }
     
     private static SequencedMap<String, Object> op(String op, String path, Object value) {

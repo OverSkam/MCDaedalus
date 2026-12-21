@@ -10,7 +10,8 @@ public record RateLimitProperties(
         Rule loginPerIp,
         Rule registerPerIp,
         Rule mailPerEmail,
-        Rule mailPerIp
+        Rule mailPerIp,
+        Rule buildsPerUser
 ) {
     public record Rule(int limit, Duration window) {
     }

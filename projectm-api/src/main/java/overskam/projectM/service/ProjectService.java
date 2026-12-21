@@ -10,6 +10,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import overskam.projectM.common.dto.ProjectDeletedMessage;
+import overskam.projectM.config.ProjectLimits;
 import overskam.projectM.dto.*;
 import overskam.projectM.exception.ConflictException;
 import overskam.projectM.exception.InvalidRequestException;
@@ -28,6 +29,8 @@ import java.util.function.Consumer;
 public class ProjectService {
     private final ProjectRepository projectRepository;
     private final CleanupTaskPublisher cleanupTaskPublisher;
+    private final ProjectDataValidator dataValidator;
+    private final ProjectLimits limits;
     
     private static final int MAX_PAGE_SIZE = 100;
     private static final int MAX_SAVE_ATTEMPTS = 5;
@@ -62,6 +65,9 @@ public class ProjectService {
     }
     
     public ProjectCreatedResponse createProject(UUID userId, String projectName) {
+        if (projectRepository.countByOwnerId(userId) >= limits.projectsPerUser())
+            throw new InvalidRequestException("Project limit reached: " + limits.projectsPerUser());
+        
         Project project = new Project();
         project.setOwnerId(userId);
         project.setName(projectName);
@@ -93,6 +99,7 @@ public class ProjectService {
     
     public Long replaceProjectData(
             UUID userId, String projectId, ReplaceProjectDataRequest changeProjectDataRequest, Long expectedRevision) {
+        dataValidator.validate(changeProjectDataRequest.projectData());
         Long revision = modify(userId, projectId, expectedRevision, project ->
                 project.setProjectData(changeProjectDataRequest.projectData()));
         log.info("Project data of project with id: {} was update successfully", projectId);
@@ -121,15 +128,18 @@ public class ProjectService {
         }
     }
     
-    private static SequencedMap<String, Object> applyPatch(Project project, List<SequencedMap<String, Object>> patch) {
+    private SequencedMap<String, Object> applyPatch(Project project, List<SequencedMap<String, Object>> patch) {
         SequencedMap<String, Object> oldData =
                 new LinkedHashMap<>(Optional.ofNullable(project.getProjectData()).orElseGet(LinkedHashMap::new));
+        SequencedMap<String, Object> newData;
         try {
-            return MapDifferenceExtractor.restore(oldData, patch);
+            newData = MapDifferenceExtractor.restore(oldData, patch);
         } catch (IllegalArgumentException e) {
             log.warn("Invalid patch for project {}: {}", project.getId(), e.getMessage());
             throw new InvalidRequestException("Patch could not be applied: " + e.getMessage());
         }
+        dataValidator.validate(newData);
+        return newData;
     }
     
     private Project fetchOrThrow(UUID userId, String projectId) {

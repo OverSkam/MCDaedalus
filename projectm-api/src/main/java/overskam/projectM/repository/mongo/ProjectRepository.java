@@ -12,6 +12,7 @@ import java.util.UUID;
 public interface ProjectRepository extends MongoRepository<Project, String> {
     Optional<Project> findById(String projectId);
     boolean existsByIdAndOwnerId(String projectId, UUID userId);
+    long countByOwnerId(UUID ownerId);
     
     @Query(value = "{ 'ownerId': ?0 }", fields = "{ 'name': 1 }")
     Page<ProjectNameView> findProjectNamesByOwnerId(UUID ownerId, Pageable pageable);

@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import overskam.projectM.common.dto.CompileTaskMessage;
 import overskam.projectM.common.enums.BuildStatus;
+import overskam.projectM.config.RateLimitProperties;
 import overskam.projectM.dto.ArtifactResponse;
 import overskam.projectM.dto.BuildQueuedResponse;
 import overskam.projectM.dto.BuildResponse;
@@ -36,6 +37,8 @@ public class PluginBuildService {
     private final ProjectRepository projectRepository;
     private final PluginBuildRepository buildRepository;
     private final S3Presigner presigner;
+    private final RateLimiter rateLimiter;
+    private final RateLimitProperties limits;
     
     private static final int MAX_PAGE_SIZE = 100;
     
@@ -69,6 +72,8 @@ public class PluginBuildService {
         
         if (buildRepository.existsByProjectIdAndStatusIn(projectId, List.of(BuildStatus.QUEUED, BuildStatus.RUNNING)))
             throw new InvalidRequestException("Build already in progress for this project");
+        
+        rateLimiter.check("build", userId.toString(), limits.buildsPerUser());
         
         PluginBuild build = new PluginBuild();
         build.setProjectId(projectId);
