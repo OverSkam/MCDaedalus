@@ -1,6 +1,7 @@
 package overskam.projectM.handler;
 
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.*;
@@ -18,10 +19,10 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import overskam.projectM.dto.ApiResponse;
 import overskam.projectM.exception.ApiException;
 import overskam.projectM.exception.TooManyRequestsException;
+import overskam.projectM.filter.RequestIdFilter;
 
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -114,7 +115,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Map<String, String>>> handleUnexpected(Exception e) {
-        String traceId = UUID.randomUUID().toString().substring(0, 8);
+        // The same id as in the X-Request-Id header, so the report leads to every log line of the request
+        String traceId = Objects.requireNonNullElse(MDC.get(RequestIdFilter.MDC_KEY), "unknown");
         log.error("Unhandled exception, traceId={}", traceId, e);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ApiResponse<>("Internal error", Map.of("traceId", traceId)));

@@ -16,6 +16,7 @@ public class CorsConfig implements WebMvcConfigurer {
                 .allowedOrigins(allowedOrigins)
                 .allowedHeaders("*")
                 .allowedMethods("*")
+                .exposedHeaders("X-Request-Id", "Retry-After")
                 .allowCredentials(true);
     }
 }

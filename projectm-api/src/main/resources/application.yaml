@@ -99,3 +99,7 @@ management:
   health:
     mail:
       enabled: false
+
+logging:
+  pattern:
+    correlation: "[%X{requestId:-}] "

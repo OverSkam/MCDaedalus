@@ -101,7 +101,8 @@ class AuthFlowIntegrationTest extends AbstractIntegrationTest {
     @DisplayName("Publishes health without requiring a login")
     void publishesHealthWithoutAuthentication() throws Exception {
         mockMvc.perform(get("/actuator/health"))
-                .andExpect(jsonPath("$.status").exists());
+                .andExpect(jsonPath("$.status").exists())
+                .andExpect(header().exists("X-Request-Id"));
     }
     
     @Test
