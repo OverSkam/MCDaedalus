@@ -14,8 +14,6 @@ databaseChangeLog:
   - include:
       file: db/changelog/changeset/007-lowercase-user-emails.yaml
   - include:
-      file: db/changelog/changeset/008-create-user-sessions.yaml
-  - include:
       file: db/changelog/changeset/009-add-build-error-details.yaml
   - include:
       file: db/changelog/changeset/010-create-outbox.yaml

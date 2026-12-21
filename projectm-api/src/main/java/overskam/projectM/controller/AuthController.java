@@ -12,7 +12,7 @@ import overskam.projectM.dto.*;
 import overskam.projectM.model.CustomUserDetails;
 import overskam.projectM.service.AuthService;
 import overskam.projectM.service.RateLimiter;
-import overskam.projectM.service.SessionService;
+import overskam.projectM.service.TokenVersionService;
 
 @Slf4j
 @RestController
@@ -20,7 +20,7 @@ import overskam.projectM.service.SessionService;
 @AllArgsConstructor
 public class AuthController {
     private final AuthService authService;
-    private final SessionService sessionService;
+    private final TokenVersionService tokenVersionService;
     private final RateLimiter rateLimiter;
     private final RateLimitProperties limits;
     
@@ -34,7 +34,7 @@ public class AuthController {
         return ResponseEntity.ok(
                 new ApiResponse<>(
                         "User logged in successfully",
-                        authService.login(loginRequest)
+                        new LoginResponse(authService.login(loginRequest))
                 )
         );
     }
@@ -90,22 +90,9 @@ public class AuthController {
         return ResponseEntity.ok(new ApiResponse<>("Password changed successfully", null));
     }
     
-    @PostMapping("/refresh")
-    public ResponseEntity<ApiResponse<LoginResponse>> refresh(@RequestBody @Valid RefreshRequest refreshRequest) {
-        return ResponseEntity.ok(
-                new ApiResponse<>("Session was refreshed", sessionService.refresh(refreshRequest.refreshToken()))
-        );
-    }
-    
-    @PostMapping("/logout")
-    public ResponseEntity<ApiResponse<Void>> logout(@RequestBody @Valid RefreshRequest refreshRequest) {
-        sessionService.close(refreshRequest.refreshToken());
-        return ResponseEntity.ok(new ApiResponse<>("Logged out", null));
-    }
-    
     @PostMapping("/logout-all")
     public ResponseEntity<ApiResponse<Void>> logoutAll(@AuthenticationPrincipal CustomUserDetails principal) {
-        sessionService.revokeAll(principal.getUser().getId());
+        tokenVersionService.bumpVersion(principal.getUser().getId());
         return ResponseEntity.ok(new ApiResponse<>("All sessions revoked", null));
     }
     
