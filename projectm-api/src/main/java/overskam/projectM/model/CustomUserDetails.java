@@ -6,6 +6,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.UUID;
 
 public class CustomUserDetails implements UserDetails {
 
@@ -14,6 +15,17 @@ public class CustomUserDetails implements UserDetails {
 
     public CustomUserDetails(User user) {
         this.user = user;
+    }
+    
+    /**
+     * Builds the principal from a verified token, without a database round trip.
+     * Only the id and the email are filled in.
+     */
+    public static CustomUserDetails fromToken(UUID userId, String email) {
+        User user = new User();
+        user.setId(userId);
+        user.setEmail(email);
+        return new CustomUserDetails(user);
     }
 
     @Override
