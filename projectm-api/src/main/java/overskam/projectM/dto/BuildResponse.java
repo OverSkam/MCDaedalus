@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import overskam.projectM.common.enums.BuildStatus;
 import overskam.projectM.common.model.PluginBuild;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
@@ -20,7 +21,9 @@ public record BuildResponse (
         String errorMessage,
         @JsonRawValue
         @Schema(type = "array", implementation = Object.class)
-        String errorDetails
+        String errorDetails,
+        LocalDateTime createdAt,
+        LocalDateTime finishedAt
 ) {
     public static BuildResponse from(PluginBuild build) {
         return new BuildResponse(
@@ -29,7 +32,13 @@ public record BuildResponse (
                 build.getStatus(),
                 build.getArtifactKey(),
                 build.getErrorMessage() != null ? build.getErrorMessage() : build.getErrorDetails(),
-                build.getErrorDetails()
+                build.getErrorDetails(),
+                build.getCreateDate(),
+                isFinished(build.getStatus()) ? build.getLastModifiedDate() : null
         );
+    }
+    
+    private static boolean isFinished(BuildStatus status) {
+        return status == BuildStatus.SUCCESS || status == BuildStatus.FAILED;
     }
 }
