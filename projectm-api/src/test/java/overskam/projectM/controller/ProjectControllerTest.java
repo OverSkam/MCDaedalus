@@ -124,15 +124,15 @@ class ProjectControllerTest {
         }
         
         @Test
-        @DisplayName("Answers 403 when the project belongs to another user")
-        void returnsForbiddenWhenUserIsNotOwner() throws Exception {
+        @DisplayName("Answers 404 when the project belongs to another user")
+        void returnsNotFoundWhenUserIsNotOwner() throws Exception {
             UUID userId = UUID.randomUUID();
             when(projectService.getProject(any(), any()))
-                    .thenThrow(new OwnershipException("User is trying to access not his project"));
+                    .thenThrow(new OwnershipException("Project not found"));
             
             mockMvc.perform(get("/api/v1/projects/abc123").with(asUser(userId)))
-                    .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.message").value("User is trying to access not his project"));
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.message").value("Project not found"));
         }
     }
     
@@ -322,15 +322,15 @@ class ProjectControllerTest {
         }
         
         @Test
-        @DisplayName("Answers 403 when the project belongs to another user")
-        void returnsForbiddenWhenUserIsNotOwner() throws Exception {
+        @DisplayName("Answers 404 when the project belongs to another user")
+        void returnsNotFoundWhenUserIsNotOwner() throws Exception {
             UUID userId = UUID.randomUUID();
             
-            doThrow(new OwnershipException("User is trying to access not his project")).when(projectService).deleteProject(any(), any());
+            doThrow(new OwnershipException("Project not found")).when(projectService).deleteProject(any(), any());
             
             mockMvc.perform(delete("/api/v1/projects/abc123").with(asUser(userId)))
-                    .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.message").value("User is trying to access not his project"));
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.message").value("Project not found"));
         }
     }
     
@@ -441,11 +441,11 @@ class ProjectControllerTest {
         }
         
         @Test
-        @DisplayName("Answers 403 when the project belongs to another user")
-        void returnsForbiddenWhenUserIsNotOwner() throws Exception {
+        @DisplayName("Answers 404 when the project belongs to another user")
+        void returnsNotFoundWhenUserIsNotOwner() throws Exception {
             UUID userId = UUID.randomUUID();
             
-            doThrow(new OwnershipException("User is trying to access not his project"))
+            doThrow(new OwnershipException("Project not found"))
                     .when(projectService).updateProjectMetadata(any(), any(), any());
             
             mockMvc.perform(patch("/api/v1/projects/abc123/metadata")
@@ -454,8 +454,8 @@ class ProjectControllerTest {
                             .content("""
                                     {"name": "New Name"}
                                     """))
-                    .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.message").value("User is trying to access not his project"));
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.message").value("Project not found"));
         }
     }
     

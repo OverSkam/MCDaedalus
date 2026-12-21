@@ -109,7 +109,7 @@ public class ProjectService {
                 .orElseThrow(() -> new NotFoundException("Project not found"));
         
         if (!project.getOwnerId().equals(userId))
-            throw new OwnershipException("User is trying to access not his project");
+            throw new OwnershipException("Project not found");
         
         return project;
     }

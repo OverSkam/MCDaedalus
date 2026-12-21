@@ -98,12 +98,7 @@ public class PluginBuildService {
     }
     
     public ArtifactResponse getArtifact(UUID userId, String projectId, UUID buildId) {
-        PluginBuild build = buildRepository.findById(buildId)
-                .orElseThrow(() -> new NotFoundException("Build not found"));
-        if (!build.getProjectId().equals(projectId))
-            throw new InvalidRequestException("Invalid project id");
-        if (!build.getOwnerId().equals(userId))
-            throw new OwnershipException("User doesn't have access to this build");
+        PluginBuild build = fetchOrThrow(userId, projectId, buildId);
         if (!build.getStatus().equals(BuildStatus.SUCCESS))
             throw new NotFoundException("Artifact is available only for successful builds");
         
@@ -124,10 +119,10 @@ public class PluginBuildService {
                 .orElseThrow(() -> new NotFoundException("Build not found"));
         
         if (!build.getProjectId().equals(projectId))
-            throw new InvalidRequestException("Invalid project id");
+            throw new NotFoundException("Build not found");
         
         if (!build.getOwnerId().equals(userId))
-            throw new OwnershipException("User trying to access not his project");
+            throw new OwnershipException("Build not found");
         
         return build;
     }
