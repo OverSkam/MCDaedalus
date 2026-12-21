@@ -53,22 +53,30 @@ class AuthFlowIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.message").value("Token revoked"));
     }
     
-    private String createAndLogin() throws Exception {
-        String email = UUID.randomUUID() + "@test.com";
+    private void saveUser(String email, boolean enabled) {
         User user = new User();
         user.setPassword(passwordEncoder.encode("longPassword"));
         user.setEmail(email);
-        user.setEnabled(true);
+        user.setEnabled(enabled);
         userRepository.save(user);
+    }
+    
+    private static String credentials(String email, String password) {
+        return """
+                {
+                "email": "%s",
+                "password": "%s"
+                }
+                """.formatted(email, password);
+    }
+    
+    private String createAndLogin() throws Exception {
+        String email = UUID.randomUUID() + "@test.com";
+        saveUser(email, true);
         
         String body = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                "email": "%s",
-                                "password": "longPassword"
-                                }
-                                """.formatted(email)))
+                        .content(credentials(email, "longPassword")))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()
@@ -82,5 +90,18 @@ class AuthFlowIntegrationTest extends AbstractIntegrationTest {
     void publishesHealthWithoutAuthentication() throws Exception {
         mockMvc.perform(get("/actuator/health"))
                 .andExpect(jsonPath("$.status").exists());
+    }
+    
+    @Test
+    @DisplayName("Lets a client with a dead token log in again")
+    void logsInWithDeadTokenAttached() throws Exception {
+        String email = UUID.randomUUID() + "@test.com";
+        saveUser(email, true);
+        
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .header("Authorization", "Bearer not.a.token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(credentials(email, "longPassword")))
+                .andExpect(status().isOk());
     }
 }

@@ -26,10 +26,23 @@ import java.util.UUID;
 @Component
 @AllArgsConstructor
 public class JwtFilter extends OncePerRequestFilter {
+    private static final String AUTH_PREFIX = "/api/v1/auth/";
+    private static final String LOGOUT_ALL = "/api/v1/auth/logout-all";
+    
     private final JwtUtil jwtUtil;
     private final CustomUserDetailsService customUserDetailsService;
     private final TokenVersionService tokenVersionService;
     private final ObjectMapper objectMapper;
+    
+    /**
+     * The public auth endpoints must work for a client that still attaches an expired or revoked
+     * token, otherwise it could never log in again.
+     */
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        return path.startsWith(AUTH_PREFIX) && !path.equals(LOGOUT_ALL);
+    }
     
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
