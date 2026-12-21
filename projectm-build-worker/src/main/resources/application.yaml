@@ -54,3 +54,5 @@ app:
   compiler:
     spigot-api-path: ${SPIGOT_API_PATH:projectm-build-worker/target/libs/spigot-api.jar}
     visual-runtime-path: ${VISUAL_RUNTIME_PATH:projectm-build-worker/libs/visual-runtime.jar}
+    timeout: ${COMPILER_TIMEOUT:2m}
+    max-heap-mb: ${COMPILER_MAX_HEAP_MB:384}
