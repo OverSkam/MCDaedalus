@@ -27,4 +27,10 @@ public class PluginBuild extends AbstractModel {
     
     @Column(name = "error_message", length = 2000)
     private String errorMessage;
+    
+    /**
+     * Validation reports as a JSON array. Never truncated, so it always parses.
+     */
+    @Column(name = "error_details", columnDefinition = "text")
+    private String errorDetails;
 }

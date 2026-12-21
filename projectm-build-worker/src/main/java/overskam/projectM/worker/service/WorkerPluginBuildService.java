@@ -30,7 +30,7 @@ public class WorkerPluginBuildService {
     @Transactional
     public boolean markSuccess(UUID buildId, String artifactKey) {
         int updated = buildRepository.finishIfCurrent(
-                buildId, BuildStatus.RUNNING, BuildStatus.SUCCESS, artifactKey, null);
+                buildId, BuildStatus.RUNNING, BuildStatus.SUCCESS, artifactKey, null, null);
         if (updated == 0)
             log.warn("Build {} was no longer RUNNING at completion; discarding artifact {}", buildId, artifactKey);
         return updated == 1;
@@ -38,8 +38,17 @@ public class WorkerPluginBuildService {
     
     @Transactional
     public void markFailed(UUID buildId, String errorMessage) {
+        fail(buildId, truncate(errorMessage), null);
+    }
+    
+    @Transactional
+    public void markInvalid(UUID buildId, String reportsJson) {
+        fail(buildId, null, reportsJson);
+    }
+    
+    private void fail(UUID buildId, String errorMessage, String errorDetails) {
         int updated = buildRepository.finishIfCurrent(
-                buildId, BuildStatus.RUNNING, BuildStatus.FAILED, null, truncate(errorMessage));
+                buildId, BuildStatus.RUNNING, BuildStatus.FAILED, null, errorMessage, errorDetails);
         if (updated == 0)
             log.warn("Build {} was no longer RUNNING at failure; result discarded", buildId);
     }

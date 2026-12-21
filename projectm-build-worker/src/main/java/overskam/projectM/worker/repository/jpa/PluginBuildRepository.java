@@ -41,6 +41,7 @@ public interface PluginBuildRepository extends JpaRepository<PluginBuild, UUID> 
            SET b.status = :to,
                b.artifactKey = :artifactKey,
                b.errorMessage = :errorMessage,
+               b.errorDetails = :errorDetails,
                b.lastModifiedDate = CURRENT_TIMESTAMP
          WHERE b.id = :id AND b.status = :from
     """)
@@ -48,5 +49,6 @@ public interface PluginBuildRepository extends JpaRepository<PluginBuild, UUID> 
                         @Param("from") BuildStatus from,
                         @Param("to") BuildStatus to,
                         @Param("artifactKey") String artifactKey,
-                        @Param("errorMessage") String errorMessage);
+                        @Param("errorMessage") String errorMessage,
+                        @Param("errorDetails") String errorDetails);
 }

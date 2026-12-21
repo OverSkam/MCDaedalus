@@ -61,7 +61,7 @@ public class CompileTaskListener {
         var reports = pluginValidator.collectPluginPreCompileReports(plugin);
         if (!reports.isEmpty()) {
             var details = reports.stream().map(Report::toMap).toList();
-            pluginBuildService.markFailed(message.buildId(), objectMapper.writeValueAsString(details));
+            pluginBuildService.markInvalid(message.buildId(), objectMapper.writeValueAsString(details));
             return;
         }
         

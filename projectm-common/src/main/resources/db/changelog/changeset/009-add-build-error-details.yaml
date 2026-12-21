@@ -1,0 +1,11 @@
+databaseChangeLog:
+  - changeSet:
+      id: 009-add-build-error-details
+      author: overskam
+      changes:
+        - addColumn:
+            tableName: plugin_builds
+            columns:
+              - column:
+                  name: error_details
+                  type: text

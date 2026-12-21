@@ -69,4 +69,26 @@ class WorkerPluginBuildServiceTest extends AbstractWorkerIntegrationTest {
         assertEquals(1, claimed);
         assertEquals(BuildStatus.RUNNING, pluginBuildRepository.findByProjectId(projectId).getFirst().getStatus());
     }
+    
+    @Test
+    @DisplayName("Keeps long validation reports whole and shortens long messages")
+    void storesReportsWholeAndShortensMessages() {
+        PluginBuild invalid = runningBuild();
+        PluginBuild failed = runningBuild();
+        String reports = "[\"" + "x".repeat(10_000) + "\"]";
+        
+        pluginBuildService.markInvalid(invalid.getId(), reports);
+        pluginBuildService.markFailed(failed.getId(), "y".repeat(10_000));
+        
+        assertEquals(reports, pluginBuildRepository.findById(invalid.getId()).orElseThrow().getErrorDetails());
+        assertEquals(2000, pluginBuildRepository.findById(failed.getId()).orElseThrow().getErrorMessage().length());
+    }
+    
+    private PluginBuild runningBuild() {
+        PluginBuild build = new PluginBuild();
+        build.setOwnerId(UUID.randomUUID());
+        build.setProjectId(UUID.randomUUID().toString());
+        build.setStatus(BuildStatus.RUNNING);
+        return pluginBuildRepository.saveAndFlush(build);
+    }
 }

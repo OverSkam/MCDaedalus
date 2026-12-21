@@ -54,22 +54,14 @@ public class PluginBuildService {
         int safePage = Math.max(0, page);
         return buildRepository.findByProjectIdAndOwnerId(
                         projectId, userId, PageRequest.of(safePage, safeSize, sort))
-                .map(build ->
-                        new BuildResponse(
-                                build.getId(),
-                                build.getProjectId(),
-                                build.getStatus(),
-                                build.getArtifactKey(),
-                                build.getErrorMessage()
-                        )
-                );
+                .map(BuildResponse::from);
     }
     
     public BuildResponse getBuild(UUID userId, String projectId, UUID buildId) {
         PluginBuild build = fetchOrThrow(userId, projectId, buildId);
         log.info("Build with id: {} was fetched successfully", buildId);
         
-        return new BuildResponse(build.getId(), build.getProjectId(), build.getStatus(), build.getArtifactKey(), build.getErrorMessage());
+        return BuildResponse.from(build);
     }
     
     @Transactional
