@@ -35,7 +35,7 @@ class ArtifactDownloadIntegrationTest extends AbstractIntegrationTest {
     private static final String ACCESS_KEY = "test";
     private static final String SECRET_KEY = "test";
     
-    static final GenericContainer<?> s3mock = new GenericContainer<>("adobe/s3mock:latest")
+    static final GenericContainer<?> s3mock = new GenericContainer<>("adobe/s3mock:5.2.0")
             .withExposedPorts(9090)
             .withEnv("COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS", BUCKET);
     

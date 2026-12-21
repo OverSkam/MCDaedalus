@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class CompileFlowIntegrationTest extends AbstractIntegrationTest {
     
     @ServiceConnection
-    static final RabbitMQContainer rabbit = new RabbitMQContainer("rabbitmq:3-management");
+    static final RabbitMQContainer rabbit = new RabbitMQContainer("rabbitmq:4.4-management");
     
     @Autowired
     private PluginBuildService pluginBuildService;

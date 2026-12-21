@@ -31,7 +31,7 @@ import static org.mockito.Mockito.*;
 class CompileTaskListenerTest extends AbstractWorkerIntegrationTest {
     
     @ServiceConnection
-    static final RabbitMQContainer rabbit = new RabbitMQContainer("rabbitmq:3-management");
+    static final RabbitMQContainer rabbit = new RabbitMQContainer("rabbitmq:4.4-management");
     
     @MockitoBean
     private ProjectRepository projectRepository;

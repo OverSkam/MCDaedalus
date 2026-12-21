@@ -48,7 +48,10 @@ services:
       retries: 10
 
   rabbitmq:
-    image: rabbitmq:3-management
+    image: rabbitmq:4.4-management
+    # RabbitMQ stores its data under the host name. Without a fixed one every recreated container
+    # starts empty and the queued messages are lost.
+    hostname: rabbitmq
     container_name: projectm-rabbitmq
     ports:
       - "5672:5672"
@@ -65,7 +68,7 @@ services:
       retries: 10
 
   s3mock:
-    image: adobe/s3mock:latest
+    image: adobe/s3mock:5.2.0
     container_name: projectm-s3mock
     ports:
       - "9000:9090"
@@ -102,6 +105,10 @@ services:
 
   worker:
     build: ./projectm-build-worker
+    # Compilation runs here, so a runaway one must not starve the databases
+    mem_limit: ${WORKER_MEMORY:-1280m}
+    cpus: ${WORKER_CPUS:-1}
+    pids_limit: 512
     container_name: projectm-worker
     restart: unless-stopped
     depends_on:

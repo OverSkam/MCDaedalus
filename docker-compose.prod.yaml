@@ -46,7 +46,10 @@ services:
       retries: 10
 
   rabbitmq:
-    image: rabbitmq:3-management
+    image: rabbitmq:4.4-management
+    # RabbitMQ stores its data under the host name. Without a fixed one every recreated container
+    # starts empty and the queued messages are lost.
+    hostname: rabbitmq
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: projectm
@@ -70,7 +73,7 @@ services:
       redis: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
     environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:?set it in .env, normally to prod}
       JWT_TOKEN_SECRET: ${JWT_TOKEN_SECRET:?set it in .env}
       DB_URL: jdbc:postgresql://postgres:5432/postgres?currentSchema=public
       DB_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
@@ -90,6 +93,10 @@ services:
       APP_VERIFICATION_URL: ${APP_VERIFICATION_URL:-http://localhost:5173/verify}
       APP_PASSWORD_RESET_URL: ${APP_PASSWORD_RESET_URL:-http://localhost:5173/reset-password}
       APP_MAIL_FROM: ${APP_MAIL_FROM:?set it in .env}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-7d}
+      LIMIT_PROJECTS_PER_USER: ${LIMIT_PROJECTS_PER_USER:-50}
+      LIMIT_PROJECT_SIZE: ${LIMIT_PROJECT_SIZE:-2MB}
+      RATE_LIMIT_BUILDS_PER_USER: ${RATE_LIMIT_BUILDS_PER_USER:-100}
       SERVER_FORWARD_HEADERS_STRATEGY: native
       SPRINGDOC_API_DOCS_ENABLED: "false"
       SPRINGDOC_SWAGGER_UI_ENABLED: "false"
@@ -102,6 +109,10 @@ services:
 
   worker:
     build: ./projectm-build-worker
+    # Compilation runs here, so a runaway one must not starve the databases
+    mem_limit: ${WORKER_MEMORY:-1280m}
+    cpus: ${WORKER_CPUS:-1}
+    pids_limit: 512
     restart: unless-stopped
     depends_on:
       postgres: { condition: service_healthy }
