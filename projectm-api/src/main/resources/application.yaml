@@ -20,7 +20,7 @@ spring:
       port: ${REDIS_PORT:6379}
       database: ${REDIS_DATABASE:0}
     mongodb:
-      auto-index-creation: true
+      auto-index-creation: false
     web:
       pageable:
         serialization-mode: via_dto
