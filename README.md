@@ -1,5 +1,5 @@
 # ProjectM 
-[![CI](https://github.com/OverSkam/projectM/actions/workflows/ci.yml/badge.svg)](https://github.com/OverSkam/projectM/actions/workflows/ci.yml)
+[![CI](https://github.com/OverSkam/MCDaedalus/actions/workflows/ci.yml/badge.svg)](https://github.com/OverSkam/MCDaedalus/actions/workflows/ci.yml)
 
 Build Minecraft plugins from visual blocks. Users assemble logic on a canvas, the backend
 compiles it into a ready-to-drop JAR.
@@ -19,7 +19,7 @@ Three modules under a parent POM:
 
 | Module | Role |
 |---|---|
-| `projectm-common` | Message DTOs, `BuildStatus`, queue/exchange names — the contract both apps share |
+| `projectm-common` | What both apps share: message DTOs, queue topology, entities and the Liquibase migrations |
 | `projectm-api` | REST API: authentication, project CRUD, queueing builds, build status |
 | `projectm-build-worker` | RabbitMQ consumer: compiles plugins, uploads artifacts, cleans up after deletions |
 
@@ -27,26 +27,26 @@ Storage is split by what each store is good at:
 
 | Store | Owns |
 |---|---|
-| PostgreSQL | `users`, `verification_tokens`, `plugin_builds` — anything relational or transactional |
+| PostgreSQL | `users`, `verification_tokens`, `user_sessions`, `plugin_builds`, `outbox_messages` — anything relational or transactional |
 | MongoDB | Projects and their visual document (`projectData`), which is deeply nested and schemaless |
-| Redis | `tokenVersion` cache, so JWT validation does not hit Postgres on every request |
-| Object storage (S3 API) | Compiled JAR artifacts — MinIO in development, Cloudflare R2 in production |
+| Redis | `tokenVersion` cache, so JWT validation does not hit Postgres on every request; rate limit counters |
+| Object storage (S3 API) | Compiled JAR artifacts — S3Mock in development, Cloudflare R2 in production |
 | RabbitMQ | Compile queue and cleanup queue, both with a dead-letter exchange |
 
 ### Compile flow
 
 ```
 POST /compile
-   └─ row in plugin_builds, status QUEUED
-        └─ CompileTaskMessage published after the transaction commits
+   └─ row in plugin_builds (QUEUED) and a message in the outbox, in one transaction
+        └─ outbox relay publishes the CompileTaskMessage and waits for the broker's confirm
              └─ worker atomically claims the build (QUEUED → RUNNING)
-                  └─ loads the project from Mongo, validates and compiles it
+                  └─ loads the project from Mongo, validates and compiles it in a child JVM
                        └─ uploads the JAR to object storage
                             └─ status SUCCESS (or FAILED with the reason)
 ```
 
 The API never compiles anything and the worker never serves HTTP. They share only the
-message contract in `projectm-common` and the two databases.
+`projectm-common` module and the two databases.
 
 ---
 
@@ -116,8 +116,11 @@ the client is served.
 **2. Build the application jars**
 
 ```bash
-./mvnw package -DskipTests
+./mvnw clean package -DskipTests
 ```
+
+Keep the `clean`: files that moved between modules otherwise stay in `target` and end up in the jar
+twice.
 
 The images copy these jars in rather than building inside Docker, which keeps the GitHub
 Packages token out of the image build.
@@ -128,7 +131,7 @@ Packages token out of the image build.
 docker compose up --build
 ```
 
-This starts PostgreSQL, MongoDB, Redis, RabbitMQ and MinIO, creates the artifact bucket, then
+This starts PostgreSQL, MongoDB, Redis, RabbitMQ and S3Mock with the artifact bucket, then
 the API, and finally the worker once the API reports healthy — the API owns the Liquibase
 migrations and the worker only validates the schema.
 
@@ -143,7 +146,7 @@ Stop with `docker compose down`, or `docker compose down -v` to also wipe the da
 Start only the infrastructure, then run the two applications yourself:
 
 ```bash
-docker compose up -d postgres mongo redis rabbitmq minio createbuckets
+docker compose up -d postgres mongo redis rabbitmq s3mock
 ./mvnw install -DskipTests
 ./mvnw -pl projectm-api spring-boot:run
 ./mvnw -pl projectm-build-worker spring-boot:run
@@ -164,6 +167,15 @@ environment variables or `.env`.
 | Variable | Default | Purpose |
 |---|---|---|
 | `JWT_TOKEN_SECRET` | *(none — required)* | HMAC key for signing tokens |
+| `JWT_ACCESS_TTL` / `JWT_REFRESH_TTL` | `7d` / `30d` | Token lifetimes. Lower the first to `15m` once the client uses `/auth/refresh` |
+| `LIMIT_PROJECTS_PER_USER` / `LIMIT_PROJECT_SIZE` | `50` / `2MB` | Quotas on projects |
+| `RATE_LIMIT_BUILDS_PER_USER` | `100` | Builds per user per hour |
+| `RATE_LIMIT_LOGIN_PER_ACCOUNT` / `RATE_LIMIT_LOGIN_PER_IP` | `10` / `100` | Login attempts per 15 minutes |
+| `RATE_LIMIT_REGISTER_PER_IP` | `10` | Registrations per hour |
+| `RATE_LIMIT_MAIL_PER_EMAIL` / `RATE_LIMIT_MAIL_PER_IP` | `3` per 15 min / `20` per hour | Verification and reset emails |
+| `OUTBOX_POLL_INTERVAL` | `1s` | How often stored messages are sent to RabbitMQ |
+| `COMPILER_TIMEOUT` / `COMPILER_MAX_HEAP_MB` | `2m` / `384` | Limits of one compilation (worker) |
+| `WORKER_MEMORY` / `WORKER_CPUS` | `1280m` / `1` | Container limits of the worker, read by compose |
 | `SPRING_PROFILES_ACTIVE` | `local` | `local` uses Mailtrap, `prod` uses Resend |
 | `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | `localhost:5432` / `postgres` / `1` | PostgreSQL |
 | `MONGODB_URI` | `mongodb://projectm:projectm@localhost:27017/projectm?authSource=admin` | MongoDB |
@@ -189,10 +201,11 @@ overridden everywhere else.
 | MongoDB | 27017 | `projectm` / `projectm` |
 | Redis | 6379 | — |
 | RabbitMQ | 5672, UI on 15672 | `projectm` / `projectm` |
-| MinIO | 9000, console on 9001 | `projectm` / `projectm123` |
+| S3Mock | 9000 | any |
 
-The relational schema is owned by Liquibase (`projectm-api/src/main/resources/db/changelog`)
-and Hibernate runs with `ddl-auto: validate`, so the schema is never modified by the ORM.
+The relational schema is owned by Liquibase (`projectm-common/src/main/resources/db/changelog`)
+and Hibernate runs with `ddl-auto: validate`, so the schema is never modified by the ORM. The API
+runs the migrations, the worker only validates. Mongo has a small counterpart, `MongoMigrations`.
 
 ---
 
@@ -216,6 +229,33 @@ The live instance runs this same stack on one Ubuntu VM in Google Cloud, through
   through `APP_CORS_ALLOWED_ORIGINS`, and why the email links point at the client rather than at
   the API.
 
+`SPRING_PROFILES_ACTIVE=prod` has to be in `.env`; compose refuses to start without a profile, because
+falling back to `local` would send real users' mail to Mailtrap.
+
+### Backups
+
+`scripts/backup.sh` dumps both databases into `./backups` and keeps two weeks of them. Set
+`BACKUP_BUCKET` in `.env` to copy every dump to R2 as well; the S3 keys need write access to that
+bucket. Nightly, from cron:
+
+```
+15 3 * * * cd /path/to/project && ./scripts/backup.sh >> backups/backup.log 2>&1
+```
+
+Restoring replaces the current data. Stop the applications first:
+
+```bash
+docker compose -f docker-compose.prod.yaml stop api worker
+```
+
+```bash
+docker compose -f docker-compose.prod.yaml exec -T postgres pg_restore -U postgres -d postgres --clean --if-exists < backups/postgres-<stamp>.dump
+```
+
+```bash
+docker compose -f docker-compose.prod.yaml exec -T mongo sh -c 'mongorestore -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --archive --gzip --drop' < backups/mongo-<stamp>.archive.gz
+```
+
 Swagger and the OpenAPI document are disabled in production, so the route list below is the
 reference.
 
@@ -233,8 +273,12 @@ All routes are under `/api/v1`. Everything except the auth endpoints requires a
 POST   /auth/register              POST /auth/login
 GET    /auth/verify?token=         POST /auth/resend-verification
 POST   /auth/forgot-password       POST /auth/reset-password
+POST   /auth/refresh               POST /auth/logout
 POST   /auth/logout-all
 ```
+
+`login` and `refresh` return an access `token` and a `refreshToken`. A refresh token works once:
+every refresh replaces it. `logout` closes the session of the refresh token it is given.
 
 **Projects**
 
@@ -248,6 +292,10 @@ PUT    /projects/{id}/data         replace the visual document
 DELETE /projects/{id}
 ```
 
+A project carries a `revision`. Both data endpoints return the new one and accept
+`?revision=` with the one the client started from; if someone saved in between, the answer is 409.
+Without the parameter the change is applied to the latest version.
+
 **Builds**
 
 ```
@@ -257,23 +305,29 @@ GET    /projects/{id}/builds/{buildId}          one build
 GET    /projects/{id}/builds/{buildId}/artifact temporary signed link to download the JAR
 ```
 
+A failed validation puts the reports into `errorDetails` as JSON. `errorMessage` repeats them as a
+string for older clients.
+
+Requests over a limit get 429 with `Retry-After`. Every response has an `X-Request-Id`, which leads
+to the log lines of that request.
+
 ---
 
 ## Design notes
 
 The parts that are less obvious from reading the code top to bottom.
 
-**Publishing happens after the transaction commits.** The compile message is sent from a
-`TransactionSynchronization` callback rather than inside the service method. Publishing
-inline can put a message on the queue for a row that then rolls back, and the worker picks
-up a build that does not exist. This is not at-least-once delivery — a crash between commit
-and publish loses the message — but the failure mode it leaves behind ("row with no
-message") is detectable and repairable, whereas "message with no row" is not. Full
-guarantees would need an outbox.
+**Messages go through an outbox.** The compile message is a row written in the same transaction as
+the build, and a relay moves it to RabbitMQ, removing the row only after the broker confirms.
+Either both exist or neither does, and a broker outage delays builds instead of losing them. The
+price is at-least-once delivery, which the consumers tolerate. Deleting a project works the same
+way, so its builds and artifacts cannot be orphaned.
 
 **Builds are claimed atomically.** The worker moves a build `QUEUED → RUNNING` with a
-conditional bulk update and checks the affected row count, so a redelivered message cannot
-start a second compile. Because a bulk JPQL update bypasses the auditing listener, the
+conditional bulk update and checks the affected row count, so two workers cannot take the same one.
+Every claim raises an attempt number, and only the latest attempt may finish the build. That makes
+it safe to take over a `RUNNING` build when the broker redelivers its message, which it does only
+after the previous worker is gone. Because a bulk JPQL update bypasses the auditing listener, the
 modification timestamp is set explicitly in the query — otherwise stale builds would be
 invisible to the reaper.
 
@@ -288,10 +342,14 @@ so the retry and dead-letter machinery still works. Without that release, a retr
 the build already `RUNNING`, quietly return, and acknowledge a message that never did
 anything.
 
-**Stuck builds are reaped on a schedule.** A build can be left `QUEUED` after its message
-has exhausted its retries and gone to the dead-letter queue. Since the partial unique index
-counts `QUEUED` rows, such a row would block that project forever, so a scheduled job fails
-rows that have sat too long.
+**A build does not stay stuck.** When a message runs out of retries it goes to the dead-letter
+queue and its build is failed at the same moment, since the partial unique index would otherwise
+block the project. A scheduled reaper remains as the last resort for anything that slips through.
+
+**Compilation runs in a separate process.** The worker holds credentials for every store, and the
+compiler works on user input, so each compile gets its own JVM with an empty environment, a heap
+limit and a timeout. A compile that hangs or runs out of memory fails that build only. It is
+defence in depth rather than a sandbox: the child shares the container's file system and network.
 
 **The JAR is handed over as a signed link, not as bytes.** The artifact endpoint answers with
 a presigned URL, valid for ten minutes, and the browser fetches the object straight from
@@ -303,8 +361,17 @@ it through its own HTTP layer, `Authorization` header and all, gets rejected by 
 **Sessions are revoked through a version counter.** Each user row carries a `tokenVersion`
 embedded in every issued token and cached in Redis. Logging out everywhere, and resetting a
 password, increment it — invalidating every outstanding token without any server-side
-session store. The increment is computed by the database and the cache is invalidated rather
-than overwritten, since overwriting would require a read-back and reintroduce the race.
+per-token store. The increment is computed by the database, and the cache accepts only a higher
+version than the one it holds, so a slow reader cannot bring a revoked version back. Entries live ten
+minutes, which bounds the damage if Redis is unreachable at the moment of a revocation.
+
+**Refresh tokens rotate.** Only their hashes are stored. An old token showing up again means that
+two parties hold the session, so it is closed; a grace period of 30 seconds keeps two browser tabs
+that refresh at once from triggering this.
+
+**Answers do not reveal other users.** Registering a taken email looks like any other registration
+and the owner is told by mail; an unverified account is reported only after a correct password;
+someone else's project is a 404, like a missing one.
 
 ---
 
@@ -312,23 +379,18 @@ than overwritten, since overwriting would require a read-back and reintroduce th
 
 Honest state of things rather than a roadmap.
 
-- **Access tokens only.** Tokens are long-lived and there is no refresh endpoint or
-  per-device session record, so the only revocation available is all-or-nothing.
-- **Login distinguishes an unverified account from a wrong password** — 403 versus 401 —
-  which lets an anonymous caller check whether an address is registered.
-- **Keep worker concurrency at one.** The compiler caches runtime jars lazily and its
-  thread-safety has not been established.
-- **Mongo indexes are created from annotations at startup**, unlike the Postgres schema,
-  which Liquibase owns. They have no migration history, a changed index definition would
-  fail on boot against the existing index, and the two modules that map the `projects`
-  collection do not declare the same set. Moving them to an explicit migration step, and
-  checking rather than creating them at startup, is pending.
-- **Some paths are still untested.** Nothing runs the real `visual-core` compiler or uploads to
-  MinIO, so a compile is covered only up to the moment compilation starts. Three of the
-  listener's failure branches — malformed project data, pre-compile validation reports, and
-  the compile-exception classification — need a valid plugin document to reach, and are not
-  covered. Worker tests build their schema from the entities rather than from the Liquibase
-  migrations; the API tests cover the migrations instead.
+- **Logging out one device does not cancel its access token.** The refresh token dies at once, the
+  access token lives until it expires. With the default of seven days that is a long time, so
+  `JWT_ACCESS_TTL` should drop to minutes as soon as the client refreshes.
+- **Asking for a password reset takes longer when the account exists**, because the email is sent
+  within the request. The answer is the same, the timing is not.
+- **Worker concurrency is one.** Compiles no longer share a JVM, so it can be raised, but each one
+  takes up to `COMPILER_MAX_HEAP_MB` plus overhead, and `WORKER_MEMORY` has to grow with it.
+- **The runtime jar is a binary in git** (`projectm-build-worker/libs`) and has to be updated by hand
+  together with `visual-core`, until it is published as a versioned artifact.
+- **No test runs a complete build.** A real `visual-core` compile followed by an upload to S3Mock and
+  a download through the signed link is not covered; the compiler process is tested separately from
+  the listener.
 - **Builds are not byte-reproducible.** The Spigot API dependency is a snapshot.
 - **The AWS SDK is pinned to 2.29.52.** From 2.30 the S3 client sends integrity headers that
   Cloudflare R2 rejects unless checksum calculation is configured down to `WHEN_REQUIRED`.
@@ -338,11 +400,12 @@ Honest state of things rather than a roadmap.
 ## Repository layout
 
 ```
-projectm-common/         shared DTOs, BuildStatus, queue names
-projectm-api/            REST API
+projectm-common/         shared DTOs, entities, queue topology
   src/main/resources/db/changelog/   Liquibase migrations
+projectm-api/            REST API
 projectm-build-worker/   compile worker
   libs/                  runtime jar bundled into compiled plugins
 docker-compose.yaml      local infrastructure and both applications
 docker-compose.prod.yaml production stack: no object-storage container, no exposed databases
+scripts/backup.sh        database backups
 ```
