@@ -18,6 +18,7 @@ import overskam.projectM.service.TokenVersionService;
 import overskam.projectM.util.JwtUtil;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Duration;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -117,7 +118,7 @@ class JwtFilterTest {
     }
     
     private static JwtUtil jwt(String secret) {
-        return new JwtUtil(secret);
+        return new JwtUtil(secret, Duration.ofMinutes(15));
     }
     
     private static MockHttpServletRequest request(String path, String token) {

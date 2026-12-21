@@ -13,3 +13,5 @@ databaseChangeLog:
       file: db/changelog/changeset/006-limit-active-builds.yaml
   - include:
       file: db/changelog/changeset/007-lowercase-user-emails.yaml
+  - include:
+      file: db/changelog/changeset/008-create-user-sessions.yaml

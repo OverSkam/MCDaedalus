@@ -57,6 +57,9 @@ app:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173}
   jwt:
     secret: ${JWT_TOKEN_SECRET}
+    # Seven days suits a client that does not refresh yet. Lower it to 15m once the client does.
+    access-ttl: ${JWT_ACCESS_TTL:7d}
+    refresh-ttl: ${JWT_REFRESH_TTL:30d}
   rate-limit:
     login-per-account:
       limit: ${RATE_LIMIT_LOGIN_PER_ACCOUNT:10}
