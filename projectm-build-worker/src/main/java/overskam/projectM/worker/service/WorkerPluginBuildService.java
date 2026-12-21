@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import overskam.projectM.common.enums.BuildStatus;
 import overskam.projectM.worker.repository.jpa.PluginBuildRepository;
 
+import java.util.Optional;
 import java.util.UUID;
 
 @Slf4j
@@ -17,33 +18,54 @@ public class WorkerPluginBuildService {
     
     private static final int MAX_ERROR_LENGTH = 2000;
     
+    /**
+     * A build that takes the worker down with it is redelivered every time. This stops the loop.
+     */
+    private static final int MAX_ATTEMPTS = 5;
+    
+    /**
+     * Takes the build for this worker. The returned claim carries the attempt number, and only the
+     * latest attempt may finish the build, so a worker that lost its claim cannot overwrite the result.
+     *
+     * @param redelivered whether the broker gave the message out before. It does that only when the
+     *                    previous consumer is gone, so a RUNNING build then belongs to nobody.
+     */
     @Transactional
-    public boolean claim(UUID buildId) {
-        return buildRepository.updateStatusIfCurrent(buildId, BuildStatus.QUEUED, BuildStatus.RUNNING) == 1;
+    public Optional<Claim> claim(UUID buildId, boolean redelivered) {
+        int claimed = buildRepository.claim(buildId, BuildStatus.QUEUED, BuildStatus.RUNNING, Integer.MAX_VALUE);
+        
+        if (claimed == 0 && redelivered) {
+            claimed = buildRepository.claim(buildId, BuildStatus.RUNNING, BuildStatus.RUNNING, MAX_ATTEMPTS);
+            if (claimed == 1)
+                log.warn("Took over build {} from a worker that disappeared", buildId);
+            else if (buildRepository.failIfCurrent(buildId, BuildStatus.RUNNING, BuildStatus.FAILED,
+                    "The build repeatedly crashed the compiler") == 1)
+                log.error("Gave up on build {} after {} attempts", buildId, MAX_ATTEMPTS);
+        }
+        
+        return claimed == 0
+                ? Optional.empty()
+                : buildRepository.findById(buildId).map(build -> new Claim(buildId, build.getAttempt()));
     }
     
     @Transactional
-    public void release(UUID buildId) {
-        buildRepository.updateStatusIfCurrent(buildId, BuildStatus.RUNNING, BuildStatus.QUEUED);
+    public void release(Claim claim) {
+        buildRepository.release(claim.buildId(), claim.attempt(), BuildStatus.RUNNING, BuildStatus.QUEUED);
     }
     
     @Transactional
-    public boolean markSuccess(UUID buildId, String artifactKey) {
-        int updated = buildRepository.finishIfCurrent(
-                buildId, BuildStatus.RUNNING, BuildStatus.SUCCESS, artifactKey, null, null);
-        if (updated == 0)
-            log.warn("Build {} was no longer RUNNING at completion; discarding artifact {}", buildId, artifactKey);
-        return updated == 1;
+    public boolean markSuccess(Claim claim, String artifactKey) {
+        return finish(claim, BuildStatus.SUCCESS, artifactKey, null, null);
     }
     
     @Transactional
-    public void markFailed(UUID buildId, String errorMessage) {
-        fail(buildId, truncate(errorMessage), null);
+    public void markFailed(Claim claim, String errorMessage) {
+        finish(claim, BuildStatus.FAILED, null, truncate(errorMessage), null);
     }
     
     @Transactional
-    public void markInvalid(UUID buildId, String reportsJson) {
-        fail(buildId, null, reportsJson);
+    public void markInvalid(Claim claim, String reportsJson) {
+        finish(claim, BuildStatus.FAILED, null, null, reportsJson);
     }
     
     /**
@@ -51,19 +73,23 @@ public class WorkerPluginBuildService {
      */
     @Transactional
     public void giveUp(UUID buildId, String errorMessage) {
-        buildRepository.finishIfCurrent(
-                buildId, BuildStatus.QUEUED, BuildStatus.FAILED, null, errorMessage, null);
+        buildRepository.failIfCurrent(buildId, BuildStatus.QUEUED, BuildStatus.FAILED, errorMessage);
     }
     
-    private void fail(UUID buildId, String errorMessage, String errorDetails) {
-        int updated = buildRepository.finishIfCurrent(
-                buildId, BuildStatus.RUNNING, BuildStatus.FAILED, null, errorMessage, errorDetails);
-        if (updated == 0)
-            log.warn("Build {} was no longer RUNNING at failure; result discarded", buildId);
+    private boolean finish(Claim claim, BuildStatus status, String artifactKey, String errorMessage, String errorDetails) {
+        boolean finished = buildRepository.finish(claim.buildId(), claim.attempt(), BuildStatus.RUNNING,
+                status, artifactKey, errorMessage, errorDetails) == 1;
+        if (!finished)
+            log.warn("Attempt {} no longer owns build {}, its result {} is discarded",
+                    claim.attempt(), claim.buildId(), status);
+        return finished;
     }
     
     private static String truncate(String s) {
-        if (s == null ||  s.length() <  MAX_ERROR_LENGTH) return s;
+        if (s == null || s.length() <= MAX_ERROR_LENGTH) return s;
         return s.substring(0, MAX_ERROR_LENGTH - 3) + "...";
+    }
+    
+    public record Claim(UUID buildId, int attempt) {
     }
 }

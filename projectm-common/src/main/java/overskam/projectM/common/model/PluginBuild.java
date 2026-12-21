@@ -22,6 +22,9 @@ public class PluginBuild extends AbstractModel {
     @Column(name = "status", nullable = false)
     private BuildStatus status = BuildStatus.QUEUED;
     
+    @Column(name = "attempt", nullable = false)
+    private int attempt;
+    
     @Column(name = "artifact_key")
     private String artifactKey;
     

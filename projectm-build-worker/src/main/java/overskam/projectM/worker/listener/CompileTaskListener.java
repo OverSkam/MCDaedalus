@@ -9,6 +9,8 @@ import org.plummy.visualcore.reports.Report;
 import org.plummy.visualcore.tools.PluginCompiler;
 import org.plummy.visualcore.tools.PluginValidator;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.amqp.support.AmqpHeaders;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 import overskam.projectM.common.dto.CompileTaskMessage;
 import overskam.projectM.common.mq.RabbitMqNames;
@@ -16,10 +18,10 @@ import overskam.projectM.common.model.Project;
 import overskam.projectM.worker.repository.mongo.ProjectRepository;
 import overskam.projectM.worker.service.ArtifactStorageService;
 import overskam.projectM.worker.service.WorkerPluginBuildService;
+import overskam.projectM.worker.service.WorkerPluginBuildService.Claim;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
-import java.util.Optional;
 
 @Slf4j
 @Component
@@ -33,10 +35,14 @@ public class CompileTaskListener {
     private final ObjectMapper objectMapper;
     
     @RabbitListener(queues = RabbitMqNames.COMPILE_TASK_QUEUE)
-    public void handleCompileTask(CompileTaskMessage message) throws IOException {
+    public void handleCompileTask(
+            CompileTaskMessage message,
+            @Header(name = AmqpHeaders.REDELIVERED, defaultValue = "false") boolean redelivered
+    ) throws IOException {
         log.info("Received compile task: {}", message);
         
-        if (!pluginBuildService.claim(message.buildId())) {
+        Claim claim = pluginBuildService.claim(message.buildId(), redelivered).orElse(null);
+        if (claim == null) {
             log.info("Build already claimed or finished, skipping. buildId={}", message.buildId());
             return;
         }
@@ -45,7 +51,7 @@ public class CompileTaskListener {
                 .orElse(null);
         
         if (project == null) {
-            pluginBuildService.markFailed(message.buildId(), "Project no longer exists");
+            pluginBuildService.markFailed(claim, "Project no longer exists");
             return;
         }
         
@@ -54,14 +60,14 @@ public class CompileTaskListener {
             plugin = Plugin.fromMap(project.getProjectData());
         } catch (RuntimeException e) {
             log.error("Project data is malformed, buildId: {}, projectId: {}", message.buildId(), project.getId(), e);
-            pluginBuildService.markFailed(message.buildId(), "Project data is malformed");
+            pluginBuildService.markFailed(claim, "Project data is malformed");
             return;
         }
         
         var reports = pluginValidator.collectPluginPreCompileReports(plugin);
         if (!reports.isEmpty()) {
             var details = reports.stream().map(Report::toMap).toList();
-            pluginBuildService.markInvalid(message.buildId(), objectMapper.writeValueAsString(details));
+            pluginBuildService.markInvalid(claim, objectMapper.writeValueAsString(details));
             return;
         }
         
@@ -70,12 +76,12 @@ public class CompileTaskListener {
             jar = pluginCompiler.compilePlugin(plugin, project.getName(), "1.0.0", "ProjectM");
         } catch (DataValidationException | InvalidSourcesException | IllegalArgumentException e) {
             log.error("Compile failed build: {}, projectId: {}", message.buildId(), project.getId(), e);
-            pluginBuildService.markFailed(message.buildId(), e.getMessage());
+            pluginBuildService.markFailed(claim, e.getMessage());
             return;
         }
        
-        String artifactKey = artifactStorageService.saveJar(message.buildId(), jar);
-        if (!pluginBuildService.markSuccess(message.buildId(), artifactKey)) {
+        String artifactKey = artifactStorageService.saveJar(claim.buildId(), claim.attempt(), jar);
+        if (!pluginBuildService.markSuccess(claim, artifactKey)) {
             try {
                 artifactStorageService.deleteByKey(artifactKey);
             } catch (RuntimeException e) {
@@ -83,7 +89,7 @@ public class CompileTaskListener {
             }
         }
         } catch (IOException | RuntimeException e) {
-            pluginBuildService.release(message.buildId());
+            pluginBuildService.release(claim);
             throw e;
         }
     }

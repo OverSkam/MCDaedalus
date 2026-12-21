@@ -17,12 +17,35 @@ public interface PluginBuildRepository extends JpaRepository<PluginBuild, UUID> 
     @Modifying(clearAutomatically = true)
     @Query("""
         UPDATE PluginBuild b
+           SET b.status = :to, b.attempt = b.attempt + 1, b.lastModifiedDate = CURRENT_TIMESTAMP
+         WHERE b.id = :id AND b.status = :from AND b.attempt < :maxAttempts
+        """)
+    int claim(@Param("id") UUID id,
+              @Param("from") BuildStatus from,
+              @Param("to") BuildStatus to,
+              @Param("maxAttempts") int maxAttempts);
+    
+    @Modifying(clearAutomatically = true)
+    @Query("""
+        UPDATE PluginBuild b
            SET b.status = :to, b.lastModifiedDate = CURRENT_TIMESTAMP
+         WHERE b.id = :id AND b.attempt = :attempt AND b.status = :from
+        """)
+    int release(@Param("id") UUID id,
+                @Param("attempt") int attempt,
+                @Param("from") BuildStatus from,
+                @Param("to") BuildStatus to);
+    
+    @Modifying(clearAutomatically = true)
+    @Query("""
+        UPDATE PluginBuild b
+           SET b.status = :to, b.errorMessage = :reason, b.lastModifiedDate = CURRENT_TIMESTAMP
          WHERE b.id = :id AND b.status = :from
         """)
-    int updateStatusIfCurrent(@Param("id") UUID id,
-                              @Param("from") BuildStatus from,
-                              @Param("to") BuildStatus to);
+    int failIfCurrent(@Param("id") UUID id,
+                      @Param("from") BuildStatus from,
+                      @Param("to") BuildStatus to,
+                      @Param("reason") String reason);
     
     @Modifying(clearAutomatically = true)
     @Query("""
@@ -43,12 +66,13 @@ public interface PluginBuildRepository extends JpaRepository<PluginBuild, UUID> 
                b.errorMessage = :errorMessage,
                b.errorDetails = :errorDetails,
                b.lastModifiedDate = CURRENT_TIMESTAMP
-         WHERE b.id = :id AND b.status = :from
-    """)
-    int finishIfCurrent(@Param("id") UUID id,
-                        @Param("from") BuildStatus from,
-                        @Param("to") BuildStatus to,
-                        @Param("artifactKey") String artifactKey,
-                        @Param("errorMessage") String errorMessage,
-                        @Param("errorDetails") String errorDetails);
+         WHERE b.id = :id AND b.attempt = :attempt AND b.status = :from
+        """)
+    int finish(@Param("id") UUID id,
+               @Param("attempt") int attempt,
+               @Param("from") BuildStatus from,
+               @Param("to") BuildStatus to,
+               @Param("artifactKey") String artifactKey,
+               @Param("errorMessage") String errorMessage,
+               @Param("errorDetails") String errorDetails);
 }

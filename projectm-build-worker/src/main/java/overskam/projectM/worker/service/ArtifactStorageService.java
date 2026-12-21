@@ -18,8 +18,12 @@ public class ArtifactStorageService {
     @Value("${app.storage.bucket}")
     private String bucket;
     
-    public String saveJar(UUID buildId, byte[] jarBytes) {
-        String key = "builds/" + buildId + "/plugin.jar";
+    /**
+     * Every attempt writes to its own key, so discarding a late attempt cannot delete the artifact
+     * of the one that won.
+     */
+    public String saveJar(UUID buildId, int attempt, byte[] jarBytes) {
+        String key = "builds/" + buildId + "/" + attempt + "/plugin.jar";
         
         s3Client.putObject(
                 PutObjectRequest.builder()

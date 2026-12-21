@@ -19,3 +19,5 @@ databaseChangeLog:
       file: db/changelog/changeset/009-add-build-error-details.yaml
   - include:
       file: db/changelog/changeset/010-create-outbox.yaml
+  - include:
+      file: db/changelog/changeset/011-add-build-attempt.yaml

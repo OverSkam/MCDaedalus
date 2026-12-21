@@ -21,7 +21,7 @@ public class StuckBuildReaper {
     @Transactional
     public void failStuckBuilds() {
         int running = pluginBuildRepository.failStale(BuildStatus.RUNNING, BuildStatus.FAILED,
-                "Build timed out", LocalDateTime.now().minusMinutes(60));
+                "Build timed out", LocalDateTime.now().minusMinutes(15));
         int queued = pluginBuildRepository.failStale(BuildStatus.QUEUED, BuildStatus.FAILED,
                 "Build was never picked up", LocalDateTime.now().minusMinutes(30));
         

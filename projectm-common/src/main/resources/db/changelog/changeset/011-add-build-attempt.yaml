@@ -1,0 +1,14 @@
+databaseChangeLog:
+  - changeSet:
+      id: 011-add-build-attempt
+      author: overskam
+      changes:
+        - addColumn:
+            tableName: plugin_builds
+            columns:
+              - column:
+                  name: attempt
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false

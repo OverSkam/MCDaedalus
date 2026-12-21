@@ -32,7 +32,7 @@ class StuckBuildReaperTest extends AbstractWorkerIntegrationTest {
     @Test
     @DisplayName("Fails stale running or queued builds")
     void failsStaleBuilds() {
-        String stuckRunning = saveBuild(BuildStatus.RUNNING, 90);
+        String stuckRunning = saveBuild(BuildStatus.RUNNING, 20);
         String freshRunning = saveBuild(BuildStatus.RUNNING, 10);
         String stuckQueued  = saveBuild(BuildStatus.QUEUED, 45);
         String freshQueued  = saveBuild(BuildStatus.QUEUED, 5);

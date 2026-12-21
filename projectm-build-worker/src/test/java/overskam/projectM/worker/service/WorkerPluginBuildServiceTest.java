@@ -11,6 +11,7 @@ import overskam.projectM.common.enums.BuildStatus;
 import overskam.projectM.worker.AbstractWorkerIntegrationTest;
 import overskam.projectM.worker.config.JpaAuditingConfig;
 import overskam.projectM.common.model.PluginBuild;
+import overskam.projectM.worker.service.WorkerPluginBuildService.Claim;
 import overskam.projectM.worker.repository.jpa.PluginBuildRepository;
 
 import java.util.ArrayList;
@@ -18,7 +19,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.*;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
 
 @DataJpaTest
 @Import({JpaAuditingConfig.class, WorkerPluginBuildService.class})
@@ -51,7 +52,7 @@ class WorkerPluginBuildServiceTest extends AbstractWorkerIntegrationTest {
         for (int i = 0; i < threads; i++) {
             futures.add(pool.submit(() -> {
                 startGate.await();
-                return pluginBuildService.claim(buildId);
+                return pluginBuildService.claim(buildId, false).isPresent();
             }));
         }
         
@@ -77,11 +78,45 @@ class WorkerPluginBuildServiceTest extends AbstractWorkerIntegrationTest {
         PluginBuild failed = runningBuild();
         String reports = "[\"" + "x".repeat(10_000) + "\"]";
         
-        pluginBuildService.markInvalid(invalid.getId(), reports);
-        pluginBuildService.markFailed(failed.getId(), "y".repeat(10_000));
+        pluginBuildService.markInvalid(new Claim(invalid.getId(), 0), reports);
+        pluginBuildService.markFailed(new Claim(failed.getId(), 0), "y".repeat(10_000));
         
         assertEquals(reports, pluginBuildRepository.findById(invalid.getId()).orElseThrow().getErrorDetails());
         assertEquals(2000, pluginBuildRepository.findById(failed.getId()).orElseThrow().getErrorMessage().length());
+    }
+    
+    @Test
+    @DisplayName("Leaves a running build alone unless the broker redelivered its message")
+    void doesNotStealRunningBuild() {
+        PluginBuild build = runningBuild();
+        
+        assertTrue(pluginBuildService.claim(build.getId(), false).isEmpty());
+    }
+    
+    @Test
+    @DisplayName("Takes over the build of a dead worker, which can no longer finish it")
+    void takesOverBuildOfDeadWorker() {
+        PluginBuild build = runningBuild();
+        Claim lost = new Claim(build.getId(), 0);
+        
+        Claim current = pluginBuildService.claim(build.getId(), true).orElseThrow();
+        
+        assertFalse(pluginBuildService.markSuccess(lost, "lost.jar"));
+        pluginBuildService.release(lost);
+        assertTrue(pluginBuildService.markSuccess(current, "current.jar"));
+        assertEquals("current.jar", pluginBuildRepository.findById(build.getId()).orElseThrow().getArtifactKey());
+    }
+    
+    @Test
+    @DisplayName("Fails a build that keeps killing the worker")
+    void stopsEndlessRedelivery() {
+        UUID id = runningBuild().getId();
+        
+        for (int i = 0; i < 5; i++)
+            assertTrue(pluginBuildService.claim(id, true).isPresent());
+        
+        assertTrue(pluginBuildService.claim(id, true).isEmpty());
+        assertEquals(BuildStatus.FAILED, pluginBuildRepository.findById(id).orElseThrow().getStatus());
     }
     
     private PluginBuild runningBuild() {
