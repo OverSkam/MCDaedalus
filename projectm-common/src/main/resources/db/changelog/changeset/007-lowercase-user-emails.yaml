@@ -1,0 +1,17 @@
+databaseChangeLog:
+  - changeSet:
+      id: 007-lowercase-user-emails
+      author: overskam
+      changes:
+        # Accounts that differ only by letter case are left as they are: picking which one
+        # keeps the address is a decision for a person, and a failing update would block startup.
+        - sql:
+            sql: >
+              UPDATE users u
+              SET email = lower(u.email)
+              WHERE u.email <> lower(u.email)
+              AND NOT EXISTS (
+              SELECT 1 FROM users o
+              WHERE o.id <> u.id AND lower(o.email) = lower(u.email)
+              )
+      rollback: []

@@ -23,4 +23,12 @@ class RegisterRequestTest {
     void countsBytesInsteadOfCharacters() {
         assertFalse(validator.validate(new RegisterRequest("a@test.com", "ї".repeat(37))).isEmpty());
     }
+    
+    @Test
+    @DisplayName("Treats letter case and surrounding spaces in an email as insignificant")
+    void normalizesEmail() {
+        assertEquals("user@test.com", new RegisterRequest(" User@Test.COM ", "longPassword").email());
+        assertEquals("user@test.com", new LoginRequest("USER@test.com", "longPassword").email());
+        assertEquals("user@test.com", new EmailRequest("User@test.com").email());
+    }
 }

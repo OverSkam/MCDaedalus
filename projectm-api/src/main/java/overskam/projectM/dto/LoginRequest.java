@@ -3,6 +3,7 @@ package overskam.projectM.dto;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import org.hibernate.validator.constraints.Length;
+import overskam.projectM.util.EmailNormalizer;
 
 public record LoginRequest (
     @NotBlank(message = "Email is required")
@@ -14,4 +15,8 @@ public record LoginRequest (
             message = "Password should be at least 8 characters"
     )
     String password
-) {}
+) {
+    public LoginRequest {
+        email = EmailNormalizer.normalize(email);
+    }
+}
