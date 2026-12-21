@@ -1,20 +1,17 @@
 package overskam.projectM.service;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
 import overskam.projectM.common.mq.RabbitMqNames;
 import overskam.projectM.common.dto.CompileTaskMessage;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class BuildQueuePublisher {
-    private final RabbitTemplate rabbitTemplate;
+    private final OutboxService outboxService;
     
     public void publish(CompileTaskMessage message) {
-        rabbitTemplate.convertAndSend(
+        outboxService.enqueue(
                 RabbitMqNames.COMPILE_EXCHANGE,
                 RabbitMqNames.COMPILE_REQUEST_ROUTING_KEY,
                 message

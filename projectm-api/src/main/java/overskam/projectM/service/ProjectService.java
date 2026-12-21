@@ -3,11 +3,11 @@ package overskam.projectM.service;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.plummy.visualcore.tools.MapDifferenceExtractor;
-import org.springframework.amqp.AmqpException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import overskam.projectM.common.dto.ProjectDeletedMessage;
 import overskam.projectM.dto.*;
 import overskam.projectM.exception.InvalidRequestException;
@@ -45,15 +45,15 @@ public class ProjectService {
         return new ProjectResponse(project.getId(), project.getName(), project.getProjectData());
     }
     
+    /**
+     * The cleanup message is stored first: if that fails, or if Mongo refuses the delete, nothing
+     * is lost. The other order could leave builds and artifacts behind with nobody to remove them.
+     */
+    @Transactional
     public void deleteProject(UUID userId, String projectId) {
         Project project = fetchOrThrow(userId, projectId);
+        cleanupTaskPublisher.publishProjectDeleted(new ProjectDeletedMessage(projectId, userId));
         projectRepository.delete(project);
-        try {
-            cleanupTaskPublisher.publishProjectDeleted(new ProjectDeletedMessage(projectId, userId));
-        } catch (AmqpException e) {
-            log.error("Cleanup not scheduled, orphaned builds/artifacts for projectId={}", projectId, e);
-            throw e;
-        }
         log.info("Project with id: {} was deleted successfully", projectId);
     }
     

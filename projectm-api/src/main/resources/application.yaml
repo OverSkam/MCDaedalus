@@ -47,6 +47,9 @@ spring:
     username: ${RABBITMQ_USERNAME:projectm}
     password: ${RABBITMQ_PASSWORD:projectm}
     publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
 
 app:
   mail:
@@ -60,6 +63,8 @@ app:
     # Seven days suits a client that does not refresh yet. Lower it to 15m once the client does.
     access-ttl: ${JWT_ACCESS_TTL:7d}
     refresh-ttl: ${JWT_REFRESH_TTL:30d}
+  outbox:
+    poll-interval: ${OUTBOX_POLL_INTERVAL:1s}
   rate-limit:
     login-per-account:
       limit: ${RATE_LIMIT_LOGIN_PER_ACCOUNT:10}

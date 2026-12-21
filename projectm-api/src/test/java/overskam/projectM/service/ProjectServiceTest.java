@@ -10,7 +10,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.amqp.AmqpException;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.domain.*;
 import overskam.projectM.common.dto.ProjectDeletedMessage;
 import overskam.projectM.dto.*;
@@ -239,21 +239,21 @@ class ProjectServiceTest {
         }
         
         @Test
-        @DisplayName("Leaves the project deleted when the cleanup message cannot be published")
-        void propagatesFailureAfterProjectIsAlreadyDeleted() {
+        @DisplayName("Keeps the project when the cleanup message cannot be stored")
+        void keepsProjectWhenCleanupCannotBeStored() {
             UUID userId = UUID.randomUUID();
             Project project = new Project();
             project.setId(PROJECT_ID);
             project.setOwnerId(userId);
             
             when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
-            doThrow(new AmqpException("broker down"))
+            doThrow(new DataAccessResourceFailureException("database down"))
                     .when(cleanupTaskPublisher).publishProjectDeleted(any(ProjectDeletedMessage.class));
             
-            assertThrowsExactly(AmqpException.class,
+            assertThrowsExactly(DataAccessResourceFailureException.class,
                     () -> projectService.deleteProject(userId, PROJECT_ID));
             
-            verify(projectRepository).delete(project);
+            verify(projectRepository, never()).delete(any(Project.class));
         }
     }
     

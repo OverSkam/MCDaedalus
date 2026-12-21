@@ -1,0 +1,37 @@
+databaseChangeLog:
+  - changeSet:
+      id: 010-create-outbox
+      author: overskam
+      changes:
+        - createTable:
+            tableName: outbox_messages
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: exchange
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: routing_key
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: payload
+                  type: text
+                  constraints:
+                    nullable: false
+              - column:
+                  name: create_date
+                  type: timestamp
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_modified_date
+                  type: timestamp

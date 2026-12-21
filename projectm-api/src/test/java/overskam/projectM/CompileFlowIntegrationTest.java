@@ -2,30 +2,26 @@ package overskam.projectM;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 import overskam.projectM.common.dto.CompileTaskMessage;
-import overskam.projectM.common.enums.BuildStatus;
 import overskam.projectM.common.mq.RabbitMqNames;
 import overskam.projectM.dto.BuildQueuedResponse;
 import overskam.projectM.common.model.Project;
-import overskam.projectM.repository.jpa.PluginBuildRepository;
+import overskam.projectM.repository.jpa.OutboxRepository;
 import overskam.projectM.repository.mongo.ProjectRepository;
-import overskam.projectM.service.BuildQueuePublisher;
+import overskam.projectM.service.OutboxRelay;
+import overskam.projectM.service.OutboxService;
 import overskam.projectM.service.PluginBuildService;
 
-import java.util.List;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @SpringBootTest(properties = "app.jwt.secret=dGVzdC1zZWNyZXQtZm9yLXVuaXQtdGVzdHMtb25seS0zMi1ieXRlcw")
 class CompileFlowIntegrationTest extends AbstractIntegrationTest {
@@ -42,15 +38,23 @@ class CompileFlowIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private RabbitTemplate rabbitTemplate;
     
-    @MockitoSpyBean
-    private BuildQueuePublisher buildQueuePublisher;
+    @Autowired
+    private OutboxService outboxService;
     
     @Autowired
-    private PluginBuildRepository pluginBuildRepository;
+    private OutboxRelay outboxRelay;
+    
+    @Autowired
+    private OutboxRepository outboxRepository;
+    
+    @Autowired
+    private TransactionTemplate transactionTemplate;
     
     @Test
-    @DisplayName("Puts the compile task on the queue after the build is saved")
-    void publishesCompileMessageToTheQueue() {
+    @DisplayName("Moves the compile task from the outbox to the queue once the broker confirms it")
+    void relaysCompileMessageToTheQueue() {
+        // Other tests share the database and may have left messages behind
+        outboxRepository.deleteAll();
         UUID ownerId = UUID.randomUUID();
         Project project = new Project();
         project.setOwnerId(ownerId);
@@ -58,27 +62,26 @@ class CompileFlowIntegrationTest extends AbstractIntegrationTest {
         String projectId = projectRepository.save(project).getId();
         
         BuildQueuedResponse response = pluginBuildService.buildProject(ownerId, projectId);
+        outboxRelay.relay();
         
         CompileTaskMessage received = rabbitTemplate.receiveAndConvert(
                 RabbitMqNames.COMPILE_TASK_QUEUE, 5000,
                 new ParameterizedTypeReference<>() {});
         
-        assertNotNull(received);
         assertEquals(new CompileTaskMessage(response.buildId(), projectId, ownerId), received);
+        assertEquals(0, outboxRepository.count());
     }
     
     @Test
-    @DisplayName("Saves new build even if broker is down")
-    void savesNewBuildEvenIfBrokerDown() {
-        UUID ownerId = UUID.randomUUID();
-        Project project = new Project();
-        project.setOwnerId(ownerId);
-        project.setName(ownerId.toString());
-        String projectId = projectRepository.save(project).getId();
+    @DisplayName("Keeps a message that no queue would receive")
+    void keepsUnroutableMessage() {
+        outboxRepository.deleteAll();
+        transactionTemplate.executeWithoutResult(status ->
+                outboxService.enqueue(RabbitMqNames.COMPILE_EXCHANGE, "no.such.key", "lost"));
         
-        doThrow(new AmqpException("broker down")).when(buildQueuePublisher).publish(any());
+        outboxRelay.relay();
         
-        assertThrowsExactly(AmqpException.class, () -> pluginBuildService.buildProject(ownerId, projectId));
-        assertTrue(pluginBuildRepository.existsByProjectIdAndStatusIn(projectId, List.of(BuildStatus.QUEUED)));
+        assertEquals(1, outboxRepository.count());
+        outboxRepository.deleteAll();
     }
 }

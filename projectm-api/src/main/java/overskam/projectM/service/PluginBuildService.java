@@ -8,8 +8,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import overskam.projectM.common.dto.CompileTaskMessage;
 import overskam.projectM.common.enums.BuildStatus;
 import overskam.projectM.dto.ArtifactResponse;
@@ -77,14 +75,8 @@ public class PluginBuildService {
         build.setOwnerId(userId);
         buildRepository.save(build);
         
-        CompileTaskMessage message = new CompileTaskMessage(build.getId(), projectId, userId);
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                buildQueuePublisher.publish(message);
-                log.info("Compile task published, buildId={}", message.buildId());
-            }
-        });
+        buildQueuePublisher.publish(new CompileTaskMessage(build.getId(), projectId, userId));
+        log.info("Build was queued, buildId={}", build.getId());
         
         return new BuildQueuedResponse(build.getId());
     }

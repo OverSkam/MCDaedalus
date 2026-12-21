@@ -1,11 +1,14 @@
 package overskam.projectM;
 
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.mongodb.MongoDBContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+// Tests relay the outbox themselves, otherwise contexts that share the database steal each other's messages
+@TestPropertySource(properties = "app.outbox.poll-interval=1h")
 public abstract class AbstractIntegrationTest {
     
     @ServiceConnection
