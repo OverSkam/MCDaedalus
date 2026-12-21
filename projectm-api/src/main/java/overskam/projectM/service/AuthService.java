@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import overskam.projectM.dto.EmailRequest;
 import overskam.projectM.dto.LoginRequest;
+import overskam.projectM.dto.LoginResponse;
 import overskam.projectM.dto.PasswordResetRequest;
 import overskam.projectM.dto.RegisterRequest;
 import overskam.projectM.enums.TokenType;
@@ -17,7 +18,6 @@ import overskam.projectM.model.User;
 import overskam.projectM.model.VerificationToken;
 import overskam.projectM.repository.jpa.UserRepository;
 import overskam.projectM.repository.jpa.VerificationTokenRepository;
-import overskam.projectM.util.JwtUtil;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -33,11 +33,10 @@ public class AuthService {
     private final UserRepository userRepository;
     private final VerificationTokenRepository tokenRepository;
     private final EmailService emailService;
-    private final TokenVersionService tokenVersionService;
-    private final JwtUtil jwtUtil;
+    private final SessionService sessionService;
     
     @Transactional
-    public String login(LoginRequest loginRequest) {
+    public LoginResponse login(LoginRequest loginRequest) {
         User user = userRepository.findByEmail(loginRequest.email()).orElse(null);
         
         if (user == null) {
@@ -53,7 +52,7 @@ public class AuthService {
         if (!user.getEnabled())
             throw new DisabledException("Please verify your email");
         
-        return jwtUtil.generateToken(user.getEmail(), user.getId(), user.getTokenVersion());
+        return sessionService.open(user);
     }
     
     /**
@@ -132,7 +131,7 @@ public class AuthService {
         User user = verificationToken.getUser();
         user.setPassword(passwordEncoder.encode(passwordResetRequest.password()));
         tokenRepository.delete(verificationToken);
-        tokenVersionService.bumpVersion(user.getId());
+        sessionService.revokeAll(user.getId());
         log.info("User with id: {} has changed his password", user.getId());
     }
     

@@ -27,7 +27,7 @@ Storage is split by what each store is good at:
 
 | Store | Owns |
 |---|---|
-| PostgreSQL | `users`, `verification_tokens`, `plugin_builds`, `outbox_messages` — anything relational or transactional |
+| PostgreSQL | `users`, `verification_tokens`, `user_sessions`, `plugin_builds`, `outbox_messages` — anything relational or transactional |
 | MongoDB | Projects and their visual document (`projectData`), which is deeply nested and schemaless |
 | Redis | `tokenVersion` cache, so JWT validation does not hit Postgres on every request; rate limit counters |
 | Object storage (S3 API) | Compiled JAR artifacts — S3Mock in development, Cloudflare R2 in production |
@@ -167,6 +167,7 @@ environment variables or `.env`.
 | Variable | Default | Purpose |
 |---|---|---|
 | `JWT_TOKEN_SECRET` | *(none — required)* | HMAC key for signing tokens |
+| `JWT_ACCESS_TTL` / `JWT_REFRESH_TTL` | `7d` / `30d` | Token lifetimes. Lower the first to `15m` once the client uses `/auth/refresh` |
 | `LIMIT_PROJECTS_PER_USER` / `LIMIT_PROJECT_SIZE` | `50` / `2MB` | Quotas on projects |
 | `RATE_LIMIT_BUILDS_PER_USER` | `100` | Builds per user per hour |
 | `RATE_LIMIT_LOGIN_PER_ACCOUNT` / `RATE_LIMIT_LOGIN_PER_IP` | `10` / `100` | Login attempts per 15 minutes |
@@ -272,8 +273,12 @@ All routes are under `/api/v1`. Everything except the auth endpoints requires a
 POST   /auth/register              POST /auth/login
 GET    /auth/verify?token=         POST /auth/resend-verification
 POST   /auth/forgot-password       POST /auth/reset-password
+POST   /auth/refresh               POST /auth/logout
 POST   /auth/logout-all
 ```
+
+`login` and `refresh` return an access `token` and a `refreshToken`. A refresh token works once:
+every refresh replaces it. `logout` closes the session of the refresh token it is given.
 
 **Projects**
 
@@ -360,6 +365,10 @@ per-token store. The increment is computed by the database, and the cache accept
 version than the one it holds, so a slow reader cannot bring a revoked version back. Entries live ten
 minutes, which bounds the damage if Redis is unreachable at the moment of a revocation.
 
+**Refresh tokens rotate.** Only their hashes are stored. An old token showing up again means that
+two parties hold the session, so it is closed; a grace period of 30 seconds keeps two browser tabs
+that refresh at once from triggering this.
+
 **Answers do not reveal other users.** Registering a taken email looks like any other registration
 and the owner is told by mail; an unverified account is reported only after a correct password;
 someone else's project is a 404, like a missing one.
@@ -370,8 +379,9 @@ someone else's project is a 404, like a missing one.
 
 Honest state of things rather than a roadmap.
 
-- **Access tokens only.** There is no refresh token and no logout for a single device: a token lives
-  seven days, and `/auth/logout-all` ends every session at once.
+- **Logging out one device does not cancel its access token.** The refresh token dies at once, the
+  access token lives until it expires. With the default of seven days that is a long time, so
+  `JWT_ACCESS_TTL` should drop to minutes as soon as the client refreshes.
 - **Asking for a password reset takes longer when the account exists**, because the email is sent
   within the request. The answer is the same, the timing is not.
 - **Worker concurrency is one.** Compiles no longer share a JVM, so it can be raised, but each one

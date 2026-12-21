@@ -8,19 +8,20 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.Date;
 import java.util.UUID;
 
 @Component
 public class JwtUtil {
-    private static final long TOKEN_TTL_MS = 1000L * 60 * 60 * 24 * 7;
-
     private final SecretKey secretKey;
+    private final Duration accessTtl;
     
-    public JwtUtil(@Value("${app.jwt.secret}") String secret) {
+    public JwtUtil(@Value("${app.jwt.secret}") String secret, @Value("${app.jwt.access-ttl}") Duration accessTtl) {
         byte[] keyBytes = Base64.getUrlDecoder().decode(secret);
         this.secretKey = Keys.hmacShaKeyFor(keyBytes);
+        this.accessTtl = accessTtl;
     }
     
     public String generateToken(String username, UUID userId, long version) {
@@ -29,7 +30,7 @@ public class JwtUtil {
                 .claim("uid", userId)
                 .claim("ver", version)
                 .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + TOKEN_TTL_MS))
+                .expiration(new Date(System.currentTimeMillis() + accessTtl.toMillis()))
                 .signWith(secretKey)
                 .compact();
     }

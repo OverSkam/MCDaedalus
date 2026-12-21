@@ -1,0 +1,67 @@
+databaseChangeLog:
+  - changeSet:
+      id: 008-create-user-sessions
+      author: overskam
+      changes:
+        - createTable:
+            tableName: user_sessions
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              # Only SHA-256 hashes are stored: a leaked table does not give working tokens
+              - column:
+                  name: token_hash
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_user_sessions_token_hash
+              - column:
+                  name: previous_token_hash
+                  type: varchar(64)
+              - column:
+                  name: rotated_at
+                  type: timestamp
+              - column:
+                  name: expires_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+              - column:
+                  name: create_date
+                  type: timestamp
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_modified_date
+                  type: timestamp
+
+        - addForeignKeyConstraint:
+            baseTableName: user_sessions
+            baseColumnNames: user_id
+            constraintName: fk_user_sessions_user
+            referencedTableName: users
+            referencedColumnNames: id
+
+        - createIndex:
+            tableName: user_sessions
+            indexName: idx_user_sessions_user
+            columns:
+              - column:
+                  name: user_id
+
+        - createIndex:
+            tableName: user_sessions
+            indexName: idx_user_sessions_previous_token_hash
+            columns:
+              - column:
+                  name: previous_token_hash
