@@ -43,7 +43,7 @@ class CompileTaskListenerTest extends AbstractWorkerIntegrationTest {
     private PluginBuildRepository pluginBuildRepository;
     
     @Test
-    @DisplayName("A failed compile ends in the dead-letter queue")
+    @DisplayName("A compile that keeps failing ends in the dead-letter queue and fails the build")
     void failedCompilingGoesToDeadLetterQueue() {
         UUID ownerId = UUID.randomUUID();
         String projectId = UUID.randomUUID().toString();
@@ -66,7 +66,9 @@ class CompileTaskListenerTest extends AbstractWorkerIntegrationTest {
                         RabbitMqNames.COMPILE_DLQ, 500,
                         new ParameterizedTypeReference<CompileTaskMessage>() {})));
         
-        assertEquals(BuildStatus.QUEUED, pluginBuildRepository.findByProjectId(projectId).getFirst().getStatus());
+        PluginBuild failed = pluginBuildRepository.findByProjectId(projectId).getFirst();
+        assertEquals(BuildStatus.FAILED, failed.getStatus());
+        assertNotNull(failed.getErrorMessage());
         verify(projectRepository, atLeast(2)).findByIdAndOwnerId(any(), any());
     }
     

@@ -46,6 +46,15 @@ public class WorkerPluginBuildService {
         fail(buildId, null, reportsJson);
     }
     
+    /**
+     * Fails a build that was released back to the queue but will not be tried again.
+     */
+    @Transactional
+    public void giveUp(UUID buildId, String errorMessage) {
+        buildRepository.finishIfCurrent(
+                buildId, BuildStatus.QUEUED, BuildStatus.FAILED, null, errorMessage, null);
+    }
+    
     private void fail(UUID buildId, String errorMessage, String errorDetails) {
         int updated = buildRepository.finishIfCurrent(
                 buildId, BuildStatus.RUNNING, BuildStatus.FAILED, null, errorMessage, errorDetails);
