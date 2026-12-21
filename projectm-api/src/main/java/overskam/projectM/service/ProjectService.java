@@ -3,6 +3,7 @@ package overskam.projectM.service;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.plummy.visualcore.tools.MapDifferenceExtractor;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import overskam.projectM.common.dto.ProjectDeletedMessage;
 import overskam.projectM.dto.*;
+import overskam.projectM.exception.ConflictException;
 import overskam.projectM.exception.InvalidRequestException;
 import overskam.projectM.exception.NotFoundException;
 import overskam.projectM.exception.OwnershipException;
@@ -28,6 +30,8 @@ public class ProjectService {
     private final CleanupTaskPublisher cleanupTaskPublisher;
     
     private static final int MAX_PAGE_SIZE = 100;
+    private static final int MAX_SAVE_ATTEMPTS = 5;
+    private static final String CONFLICT_MESSAGE = "The project was changed by another save, reload it and try again";
     
     public Page<ProjectNameResponse> getProjectsList(
             UUID userId, int page, int size, String sortBy, String sortDirection) {
@@ -42,7 +46,7 @@ public class ProjectService {
     public ProjectResponse getProject(UUID userId, String projectId) {
         Project project = fetchOrThrow(userId, projectId);
         log.info("Project with id: {} was fetched successfully", projectId);
-        return new ProjectResponse(project.getId(), project.getName(), project.getProjectData());
+        return new ProjectResponse(project.getId(), project.getName(), project.getProjectData(), project.getRevision());
     }
     
     /**
@@ -75,33 +79,57 @@ public class ProjectService {
     }
     
     public void updateProjectMetadata(UUID userId, String projectId, ProjectMetadataRequest projectMetadataRequest) {
-        Project project = fetchOrThrow(userId, projectId);
-        setIfNotNull(project::setName, projectMetadataRequest.name());
-        projectRepository.save(project);
+        modify(userId, projectId, null, project -> setIfNotNull(project::setName, projectMetadataRequest.name()));
         log.info("Metadata of project with id: {} was update successfully", projectId);
     }
     
-    public void updateProjectData(UUID userId, String projectId, List<SequencedMap<String, Object>> patch) {
-        Project project = fetchOrThrow(userId, projectId);
-        SequencedMap<String, Object> oldData =
-                new LinkedHashMap<>(Optional.ofNullable(project.getProjectData()).orElseGet(LinkedHashMap::new));
-        SequencedMap<String, Object> patchedData;
-        try {
-            patchedData = MapDifferenceExtractor.restore(oldData, patch);
-        } catch (IllegalArgumentException e) {
-            log.warn("Invalid patch for project {}: {}", projectId, e.getMessage());
-            throw new InvalidRequestException("Patch could not be applied: " + e.getMessage());
-        }
-        project.setProjectData(patchedData);
-        projectRepository.save(project);
+    public Long updateProjectData(
+            UUID userId, String projectId, List<SequencedMap<String, Object>> patch, Long expectedRevision) {
+        Long revision = modify(userId, projectId, expectedRevision, project ->
+                project.setProjectData(applyPatch(project, patch)));
         log.info("Project data of project with id: {} was updated successfully", projectId);
+        return revision;
     }
     
-    public void replaceProjectData(UUID userId, String projectId, ReplaceProjectDataRequest changeProjectDataRequest) {
-        Project project = fetchOrThrow(userId, projectId);
-        project.setProjectData(changeProjectDataRequest.projectData());
-        projectRepository.save(project);
-        log.info("Project data of project with id: {} was update successfully", project.getId());
+    public Long replaceProjectData(
+            UUID userId, String projectId, ReplaceProjectDataRequest changeProjectDataRequest, Long expectedRevision) {
+        Long revision = modify(userId, projectId, expectedRevision, project ->
+                project.setProjectData(changeProjectDataRequest.projectData()));
+        log.info("Project data of project with id: {} was update successfully", projectId);
+        return revision;
+    }
+    
+    /**
+     * Loads, changes and saves the project so that no concurrent save is overwritten unnoticed.
+     * A client that names the revision it started from gets a conflict if that is no longer the
+     * latest one. For a client that does not, the change is applied again to the latest version.
+     */
+    private Long modify(UUID userId, String projectId, Long expectedRevision, Consumer<Project> change) {
+        for (int attempt = 1; ; attempt++) {
+            Project project = fetchOrThrow(userId, projectId);
+            if (expectedRevision != null && !expectedRevision.equals(project.getRevision()))
+                throw new ConflictException(CONFLICT_MESSAGE);
+            
+            change.accept(project);
+            try {
+                projectRepository.save(project);
+                return project.getRevision();
+            } catch (OptimisticLockingFailureException e) {
+                if (expectedRevision != null || attempt == MAX_SAVE_ATTEMPTS)
+                    throw new ConflictException(CONFLICT_MESSAGE);
+            }
+        }
+    }
+    
+    private static SequencedMap<String, Object> applyPatch(Project project, List<SequencedMap<String, Object>> patch) {
+        SequencedMap<String, Object> oldData =
+                new LinkedHashMap<>(Optional.ofNullable(project.getProjectData()).orElseGet(LinkedHashMap::new));
+        try {
+            return MapDifferenceExtractor.restore(oldData, patch);
+        } catch (IllegalArgumentException e) {
+            log.warn("Invalid patch for project {}: {}", project.getId(), e.getMessage());
+            throw new InvalidRequestException("Patch could not be applied: " + e.getMessage());
+        }
     }
     
     private Project fetchOrThrow(UUID userId, String projectId) {

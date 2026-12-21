@@ -83,27 +83,31 @@ public class ProjectController {
     }
     
     @PatchMapping("/{projectId}/data")
-    public ResponseEntity<ApiResponse<Void>> updateProjectsData(
+    public ResponseEntity<ApiResponse<ProjectRevisionResponse>> updateProjectsData(
             @AuthenticationPrincipal CustomUserDetails principal,
             @PathVariable String projectId,
+            @RequestParam(required = false) Long revision,
             @RequestBody List<SequencedMap<String, Object>> patch
     ) {
         UUID userId = principal.getUser().getId();
         log.info("User with id: {} is trying to update data of project with id: {}", userId, projectId);
-        projectService.updateProjectData(userId, projectId, patch);
-        return ResponseEntity.ok(new ApiResponse<>("Projects data was updated successfully", null));
+        Long newRevision = projectService.updateProjectData(userId, projectId, patch, revision);
+        return ResponseEntity.ok(new ApiResponse<>(
+                "Projects data was updated successfully", new ProjectRevisionResponse(newRevision)));
     }
     
     @PutMapping("/{projectId}/data")
-    public ResponseEntity<ApiResponse<Void>> replaceProjectData(
+    public ResponseEntity<ApiResponse<ProjectRevisionResponse>> replaceProjectData(
             @AuthenticationPrincipal CustomUserDetails principal,
             @PathVariable String projectId,
+            @RequestParam(required = false) Long revision,
             @RequestBody @Valid ReplaceProjectDataRequest dataRequest
     ) {
         UUID userId = principal.getUser().getId();
         log.info("User with id: {} is trying to replace project data of project with id: {}", userId, projectId);
-        projectService.replaceProjectData(userId, projectId, dataRequest);
-        return ResponseEntity.ok(new ApiResponse<>("Projects data was updated successfully", null));
+        Long newRevision = projectService.replaceProjectData(userId, projectId, dataRequest, revision);
+        return ResponseEntity.ok(new ApiResponse<>(
+                "Projects data was updated successfully", new ProjectRevisionResponse(newRevision)));
     }
     
     @DeleteMapping("/{projectId}")

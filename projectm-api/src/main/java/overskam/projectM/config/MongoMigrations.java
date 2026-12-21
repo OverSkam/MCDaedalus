@@ -7,6 +7,9 @@ import org.bson.Document;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.Index;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -31,6 +34,7 @@ public class MongoMigrations {
     private static Map<String, Consumer<MongoTemplate>> steps() {
         Map<String, Consumer<MongoTemplate>> steps = new LinkedHashMap<>();
         steps.put("001-project-indexes", MongoMigrations::createProjectIndexes);
+        steps.put("002-project-revision", MongoMigrations::addProjectRevision);
         return steps;
     }
     
@@ -51,5 +55,10 @@ public class MongoMigrations {
                 .on("ownerId", Sort.Direction.ASC).on("name", Sort.Direction.ASC).named("idx_owner_name"));
         mongo.indexOps(PROJECTS).createIndex(new Index()
                 .on("ownerId", Sort.Direction.ASC).on("lastModifiedAt", Sort.Direction.DESC).named("idx_owner_updated"));
+    }
+    
+    // Spring Data takes a document without a version for a new one and would try to insert it again
+    private static void addProjectRevision(MongoTemplate mongo) {
+        mongo.updateMulti(Query.query(Criteria.where("revision").exists(false)), Update.update("revision", 0L), PROJECTS);
     }
 }

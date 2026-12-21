@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import overskam.projectM.config.SecurityConfig;
 import overskam.projectM.dto.*;
+import overskam.projectM.exception.ConflictException;
 import overskam.projectM.exception.NotFoundException;
 import overskam.projectM.exception.OwnershipException;
 import overskam.projectM.filter.JwtFilter;
@@ -30,6 +31,7 @@ import java.util.*;
 import static org.hamcrest.Matchers.anyOf;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -78,7 +80,7 @@ class ProjectControllerTest {
             UUID userId = UUID.randomUUID();
             
             when(projectService.getProject(any(), any()))
-                    .thenReturn(new ProjectResponse("abc123", "New project", Map.of()));
+                    .thenReturn(new ProjectResponse("abc123", "New project", Map.of(), 3L));
             
             mockMvc.perform(get("/api/v1/projects/abc123").with(asUser(userId)))
                     .andExpect(status().isOk());
@@ -92,7 +94,7 @@ class ProjectControllerTest {
             UUID userId = UUID.randomUUID();
             String projectId = "abc123";
             when(projectService.getProject(userId, projectId))
-                    .thenReturn(new ProjectResponse(projectId, "New project", Map.of("version", "1.0.0")));
+                    .thenReturn(new ProjectResponse(projectId, "New project", Map.of("version", "1.0.0"), 3L));
             
             mockMvc.perform(get("/api/v1/projects/" + projectId).with(asUser(userId)))
                     .andExpect(status().isOk())
@@ -481,8 +483,35 @@ class ProjectControllerTest {
             verify(projectService).updateProjectData(
                     userId,
                     "abc123",
-                    List.of(op("replace", "/pluginName", "New Name"))
+                    List.of(op("replace", "/pluginName", "New Name")),
+                    null
             );
+        }
+        
+        @Test
+        @DisplayName("Passes the revision on and returns the new one")
+        void returnsNewRevision() throws Exception {
+            when(projectService.updateProjectData(any(), any(), any(), eq(3L))).thenReturn(4L);
+            
+            mockMvc.perform(patch("/api/v1/projects/abc123/data?revision=3")
+                            .with(asUser(UUID.randomUUID()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("[]"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.revision").value(4));
+        }
+        
+        @Test
+        @DisplayName("Answers 409 when someone else saved in between")
+        void returnsConflictForStaleRevision() throws Exception {
+            when(projectService.updateProjectData(any(), any(), any(), any()))
+                    .thenThrow(new ConflictException("changed"));
+            
+            mockMvc.perform(patch("/api/v1/projects/abc123/data?revision=2")
+                            .with(asUser(UUID.randomUUID()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("[]"))
+                    .andExpect(status().isConflict());
         }
         
         @Test
@@ -528,7 +557,8 @@ class ProjectControllerTest {
                     new ReplaceProjectDataRequest(
                             Map.of("pluginName", "New name",
                                     "version", "2.0.0")
-                    )
+                    ),
+                    null
             );
         }
         

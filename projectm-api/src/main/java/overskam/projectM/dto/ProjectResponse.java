@@ -5,6 +5,7 @@ import java.util.Map;
 public record ProjectResponse (
         String id,
         String name,
-        Map<String, Object> projectData
+        Map<String, Object> projectData,
+        Long revision
 ) {
 }

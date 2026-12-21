@@ -382,7 +382,7 @@ class ProjectServiceTest {
             project.setProjectData(oldData);
             
             when(projectRepository.findById(projectId)).thenReturn(Optional.of(project));
-            projectService.replaceProjectData(userId, projectId, new ReplaceProjectDataRequest(newData));
+            projectService.replaceProjectData(userId, projectId, new ReplaceProjectDataRequest(newData), null);
             
             ArgumentCaptor<Project> captor = ArgumentCaptor.forClass(Project.class);
             verify(projectRepository).save(captor.capture());
@@ -404,7 +404,8 @@ class ProjectServiceTest {
                                             "author", "ProjectM",
                                             "modules", List.of(),
                                             "variables", Map.of())
-                            )
+                            ),
+                            null
                     )
             );
             
@@ -436,7 +437,7 @@ class ProjectServiceTest {
                     op("remove", "/legacy", null));
             
             when(projectRepository.findById("abc123")).thenReturn(Optional.of(project));
-            projectService.updateProjectData(userId, "abc123", patch);
+            projectService.updateProjectData(userId, "abc123", patch, null);
             
             ArgumentCaptor<Project> captor = ArgumentCaptor.forClass(Project.class);
             verify(projectRepository).save(captor.capture());
@@ -465,7 +466,7 @@ class ProjectServiceTest {
             );
             
             when(projectRepository.findById("abc123")).thenReturn(Optional.of(project));
-            projectService.updateProjectData(userId, "abc123", patch);
+            projectService.updateProjectData(userId, "abc123", patch, null);
             
             ArgumentCaptor<Project> captor = ArgumentCaptor.forClass(Project.class);
             verify(projectRepository).save(captor.capture());
@@ -491,7 +492,7 @@ class ProjectServiceTest {
             );
             
             when(projectRepository.findById("abc123")).thenReturn(Optional.of(project));
-            projectService.updateProjectData(userId, "abc123", patch);
+            projectService.updateProjectData(userId, "abc123", patch, null);
             
             ArgumentCaptor<Project> captor = ArgumentCaptor.forClass(Project.class);
             verify(projectRepository).save(captor.capture());
@@ -518,7 +519,7 @@ class ProjectServiceTest {
             
             when(projectRepository.findById("abc123")).thenReturn(Optional.of(project));
             assertThrows(InvalidRequestException.class,
-                    () -> projectService.updateProjectData(userId, "abc123", patch)
+                    () -> projectService.updateProjectData(userId, "abc123", patch, null)
             );
             verify(projectRepository, never()).save(any(Project.class));
         }
@@ -530,7 +531,7 @@ class ProjectServiceTest {
             List<SequencedMap<String, Object>> patch = List.of();
             
             assertThrowsExactly(OwnershipException.class,
-                    () -> projectService.updateProjectData(UUID.randomUUID(), "abc123", patch)
+                    () -> projectService.updateProjectData(UUID.randomUUID(), "abc123", patch, null)
             );
             
             verify(projectRepository, never()).save(any(Project.class));

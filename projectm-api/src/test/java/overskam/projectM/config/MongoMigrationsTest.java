@@ -9,6 +9,7 @@ import org.springframework.boot.data.mongodb.test.autoconfigure.DataMongoTest;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.IndexInfo;
 import overskam.projectM.AbstractIntegrationTest;
+import overskam.projectM.common.model.Project;
 
 import java.util.List;
 
@@ -34,6 +35,21 @@ class MongoMigrationsTest extends AbstractIntegrationTest {
         
         List<String> names = mongo.indexOps("projects").getIndexInfo().stream().map(IndexInfo::getName).toList();
         assertTrue(names.containsAll(List.of("idx_owner_name", "idx_owner_updated")), names.toString());
+    }
+    
+    @Test
+    @DisplayName("Lets a project saved before revisions existed be saved again")
+    void addsRevisionToOldProjects() {
+        mongo.getCollection("projects").insertOne(new Document("name", "old"));
+        
+        new MongoMigrations(mongo).run();
+        
+        Project project = mongo.findAll(Project.class).getFirst();
+        assertEquals(0, project.getRevision());
+        project.setName("renamed");
+        mongo.save(project);
+        assertEquals("renamed", mongo.findAll(Project.class).getFirst().getName());
+        assertEquals(1, mongo.findAll(Project.class).size());
     }
     
     @Test
