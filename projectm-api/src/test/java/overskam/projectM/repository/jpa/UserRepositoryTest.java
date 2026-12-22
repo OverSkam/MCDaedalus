@@ -25,6 +25,8 @@ class UserRepositoryTest extends AbstractIntegrationTest {
     
     @Autowired
     private UserRepository userRepository;
+
+    private UUID userId;
     
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -33,7 +35,7 @@ class UserRepositoryTest extends AbstractIntegrationTest {
         User user = new User();
         user.setEmail("email@test.com");
         user.setPassword("longPassword");
-        UUID userId = userRepository.save(user).getId();
+        userId = userRepository.save(user).getId();
         
         int threads = 20;
         ExecutorService pool = Executors.newFixedThreadPool(threads);
@@ -64,6 +66,7 @@ class UserRepositoryTest extends AbstractIntegrationTest {
     
     @AfterEach
     void cleanUp() {
-        userRepository.deleteAll();
+        // Other tests share the database, and their users can have sessions
+        userRepository.deleteById(userId);
     }
 }
