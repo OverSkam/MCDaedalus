@@ -28,6 +28,8 @@ public class IsolatedCompiler {
     private static final String BOOT_LAUNCHER = "org.springframework.boot.loader.launch.PropertiesLauncher";
     private static final int OUT_OF_MEMORY_EXIT_CODE = 3;
     private static final int LOG_TAIL = 4000;
+    private static final int DELETE_ATTEMPTS = 10;
+    private static final long DELETE_PAUSE_MS = 100;
     
     private final CompilerProperties properties;
     private final ObjectMapper objectMapper;
@@ -40,10 +42,33 @@ public class IsolatedCompiler {
                     absolute(properties.spigotApiPath()), absolute(properties.visualRuntimePath())));
             return run(workDir);
         } finally {
-            FileSystemUtils.deleteRecursively(workDir);
+            deleteQuietly(workDir);
         }
     }
-    
+
+    /**
+     * Windows keeps the files of a killed process locked for a moment. A leftover temporary directory
+     * must not hide the result of the compilation.
+     */
+    private static void deleteQuietly(Path directory) {
+        IOException failure = null;
+        for (int attempt = 0; attempt < DELETE_ATTEMPTS; attempt++) {
+            try {
+                FileSystemUtils.deleteRecursively(directory);
+                return;
+            } catch (IOException e) {
+                failure = e;
+            }
+            try {
+                Thread.sleep(DELETE_PAUSE_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        log.warn("Could not delete {}", directory, failure);
+    }
+
     private CompileResult run(Path workDir) throws IOException {
         Path output = workDir.resolve("output.log");
         ProcessBuilder builder = new ProcessBuilder(command(workDir))
