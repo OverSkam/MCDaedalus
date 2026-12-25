@@ -2,9 +2,17 @@
 # published, every secret comes from .env.
 # Run with: docker compose -f docker-compose.prod.yaml up -d --build
 
+# Docker keeps container logs forever by default, which fills the disk of the server sooner or later
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   postgres:
     image: postgres:17-alpine
+    logging: *logging
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
@@ -20,6 +28,7 @@ services:
 
   mongo:
     image: mongo:7
+    logging: *logging
     restart: unless-stopped
     environment:
       MONGO_INITDB_ROOT_USERNAME: projectm
@@ -35,6 +44,7 @@ services:
 
   redis:
     image: redis:7-alpine
+    logging: *logging
     restart: unless-stopped
     command: redis-server --appendonly yes
     volumes:
@@ -47,6 +57,7 @@ services:
 
   rabbitmq:
     image: rabbitmq:4.4-management
+    logging: *logging
     # RabbitMQ stores its data under the host name. Without a fixed one every recreated container
     # starts empty and the queued messages are lost.
     hostname: rabbitmq
@@ -64,6 +75,7 @@ services:
 
   api:
     build: ./projectm-api
+    logging: *logging
     restart: unless-stopped
     ports:
       - "127.0.0.1:8080:8080"
@@ -109,6 +121,7 @@ services:
 
   worker:
     build: ./projectm-build-worker
+    logging: *logging
     # Compilation runs here, so a runaway one must not starve the databases
     mem_limit: ${WORKER_MEMORY:-1280m}
     cpus: ${WORKER_CPUS:-1}
@@ -130,6 +143,7 @@ services:
       S3_BUCKET: ${S3_BUCKET:-projectm-artifacts}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set it in .env}
       S3_SECRET_KEY: ${S3_SECRET_KEY:?set it in .env}
+      ARTIFACT_RETENTION: ${ARTIFACT_RETENTION:-30d}
 
 volumes:
   postgres_data:
