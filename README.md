@@ -31,7 +31,7 @@ Storage is split by what each store is good at:
 | MongoDB | Projects and their visual document (`projectData`), which is deeply nested and schemaless |
 | Redis | `tokenVersion` cache, so JWT validation does not hit Postgres on every request; rate limit counters |
 | Object storage (S3 API) | Compiled JAR artifacts — S3Mock in development, Cloudflare R2 in production |
-| RabbitMQ | Compile queue and cleanup queue, both with a dead-letter exchange |
+| RabbitMQ | Compile, cleanup and mail queues, each with a dead-letter exchange |
 
 ### Compile flow
 
@@ -323,6 +323,11 @@ Either both exist or neither does, and a broker outage delays builds instead of 
 price is at-least-once delivery, which the consumers tolerate. Deleting a project works the same
 way, so its builds and artifacts cannot be orphaned.
 
+**Emails take the same road.** A request only stores the email; a listener in the API talks to the
+mail server, with timeouts, retries and a dead-letter queue. A slow mail server therefore delays emails
+and nothing else. Sending inside the request would hold a database connection for as long as the mail
+server is silent, and a few of those are enough to stop the whole API.
+
 **Builds are claimed atomically.** The worker moves a build `QUEUED → RUNNING` with a
 conditional bulk update and checks the affected row count, so two workers cannot take the same one.
 Every claim raises an attempt number, and only the latest attempt may finish the build. That makes
@@ -385,8 +390,6 @@ Honest state of things rather than a roadmap.
 - **Logging out one device does not cancel its access token.** The refresh token dies at once, the
   access token lives until it expires. With the default of seven days that is a long time, so
   `JWT_ACCESS_TTL` should drop to minutes as soon as the client refreshes.
-- **Asking for a password reset takes longer when the account exists**, because the email is sent
-  within the request. The answer is the same, the timing is not.
 - **Worker concurrency is one.** Compiles no longer share a JVM, so it can be raised, but each one
   takes up to `COMPILER_MAX_HEAP_MB` plus overhead, and `WORKER_MEMORY` has to grow with it.
 - **The runtime jar is a binary in git** (`projectm-build-worker/libs`) and has to be updated by hand

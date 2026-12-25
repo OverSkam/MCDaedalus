@@ -89,6 +89,43 @@ public class RabbitTopologyConfig {
     }
     
     @Bean
+    public DirectExchange mailExchange() {
+        return new DirectExchange(RabbitMqNames.MAIL_EXCHANGE, true, false);
+    }
+    
+    @Bean
+    public Queue mailQueue() {
+        return QueueBuilder.durable(RabbitMqNames.MAIL_QUEUE)
+                .deadLetterExchange(RabbitMqNames.MAIL_DLX)
+                .deadLetterRoutingKey(RabbitMqNames.MAIL_DLQ_ROUTING_KEY)
+                .build();
+    }
+    
+    @Bean
+    public Binding mailBinding() {
+        return BindingBuilder.bind(mailQueue())
+                .to(mailExchange())
+                .with(RabbitMqNames.MAIL_SEND_ROUTING_KEY);
+    }
+    
+    @Bean
+    public DirectExchange mailDlx() {
+        return new DirectExchange(RabbitMqNames.MAIL_DLX, true, false);
+    }
+    
+    @Bean
+    public Queue mailDlq() {
+        return QueueBuilder.durable(RabbitMqNames.MAIL_DLQ).build();
+    }
+    
+    @Bean
+    public Binding mailDlqBinding() {
+        return BindingBuilder.bind(mailDlq())
+                .to(mailDlx())
+                .with(RabbitMqNames.MAIL_DLQ_ROUTING_KEY);
+    }
+    
+    @Bean
     public MessageConverter jsonMessageConverter() {
         return new JacksonJsonMessageConverter();
     }

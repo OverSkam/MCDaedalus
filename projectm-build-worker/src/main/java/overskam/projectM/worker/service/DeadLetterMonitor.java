@@ -19,7 +19,8 @@ import java.util.concurrent.TimeUnit;
 @Component
 @RequiredArgsConstructor
 public class DeadLetterMonitor {
-    private static final List<String> QUEUES = List.of(RabbitMqNames.COMPILE_DLQ, RabbitMqNames.CLEANUP_DLQ);
+    private static final List<String> QUEUES = List.of(
+            RabbitMqNames.COMPILE_DLQ, RabbitMqNames.CLEANUP_DLQ, RabbitMqNames.MAIL_DLQ);
     
     private final AmqpAdmin amqpAdmin;
     

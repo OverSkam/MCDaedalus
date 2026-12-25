@@ -50,6 +50,27 @@ spring:
     publisher-returns: true
     template:
       mandatory: true
+    # The API consumes only the mail queue
+    listener:
+      simple:
+        concurrency: 2
+        prefetch: 1
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          initial-interval: 2s
+          multiplier: 3
+          max-interval: 30s
+          max-retries: 4
+
+  # Without these a mail server that stops answering would block the sender forever
+  mail:
+    properties:
+      mail:
+        smtp:
+          connectiontimeout: 5000
+          timeout: 10000
+          writetimeout: 10000
 
 app:
   mail:

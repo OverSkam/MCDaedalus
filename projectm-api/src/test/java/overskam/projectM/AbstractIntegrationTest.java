@@ -8,7 +8,11 @@ import org.testcontainers.mongodb.MongoDBContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 // Tests relay the outbox themselves, otherwise contexts that share the database steal each other's messages
-@TestPropertySource(properties = "app.outbox.poll-interval=1h")
+// and most of them have no broker, so the mail listener would only fill the log with refused connections
+@TestPropertySource(properties = {
+        "app.outbox.poll-interval=1h",
+        "spring.rabbitmq.listener.simple.auto-startup=false"
+})
 public abstract class AbstractIntegrationTest {
     
     @ServiceConnection
