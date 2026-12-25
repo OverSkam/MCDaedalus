@@ -7,11 +7,11 @@ import org.springframework.amqp.support.AmqpHeaders;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 import overskam.projectM.common.dto.CompileTaskMessage;
-import overskam.projectM.common.model.Project;
+import overskam.projectM.common.model.BuildSnapshot;
 import overskam.projectM.common.mq.RabbitMqNames;
 import overskam.projectM.worker.compiler.CompileResult;
 import overskam.projectM.worker.compiler.IsolatedCompiler;
-import overskam.projectM.worker.repository.mongo.ProjectRepository;
+import overskam.projectM.worker.repository.mongo.BuildSnapshotRepository;
 import overskam.projectM.worker.service.ArtifactStorageService;
 import overskam.projectM.worker.service.WorkerPluginBuildService;
 import overskam.projectM.worker.service.WorkerPluginBuildService.Claim;
@@ -22,7 +22,7 @@ import java.io.IOException;
 @Component
 @AllArgsConstructor
 public class CompileTaskListener {
-    private final ProjectRepository projectRepository;
+    private final BuildSnapshotRepository snapshotRepository;
     private final WorkerPluginBuildService pluginBuildService;
     private final IsolatedCompiler compiler;
     private final ArtifactStorageService artifactStorageService;
@@ -41,25 +41,35 @@ public class CompileTaskListener {
         }
         
         try {
-            build(message, claim);
+            build(claim);
         } catch (IOException | RuntimeException e) {
             pluginBuildService.release(claim);
             throw e;
         }
     }
     
-    private void build(CompileTaskMessage message, Claim claim) throws IOException {
-        Project project = projectRepository.findByIdAndOwnerId(message.projectId(), message.ownerId()).orElse(null);
-        if (project == null) {
-            pluginBuildService.markFailed(claim, "Project no longer exists");
+    private void build(Claim claim) throws IOException {
+        BuildSnapshot snapshot = snapshotRepository.findById(claim.buildId()).orElse(null);
+        if (snapshot == null) {
+            pluginBuildService.markFailed(claim, "The build is out of date, please start it again");
             return;
         }
         
-        CompileResult result = compiler.compile(project.getName(), project.getProjectData());
+        CompileResult result = compiler.compile(snapshot.getProjectName(), snapshot.getProjectData());
         switch (result.status()) {
             case INVALID -> pluginBuildService.markInvalid(claim, result.reportsJson());
             case FAILED -> pluginBuildService.markFailed(claim, result.message());
             case SUCCESS -> store(claim, result.jar());
+        }
+        discard(claim);
+    }
+    
+    // Only reached when the build has an answer: a retry still needs the snapshot
+    private void discard(Claim claim) {
+        try {
+            snapshotRepository.deleteById(claim.buildId());
+        } catch (RuntimeException e) {
+            log.warn("Could not delete the snapshot of build {}, it will expire", claim.buildId(), e);
         }
     }
     

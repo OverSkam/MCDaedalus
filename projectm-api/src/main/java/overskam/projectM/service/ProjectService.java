@@ -84,9 +84,11 @@ public class ProjectService {
         return new ProjectCreatedResponse(project.getId());
     }
     
-    public void updateProjectMetadata(UUID userId, String projectId, ProjectMetadataRequest projectMetadataRequest) {
-        modify(userId, projectId, null, project -> setIfNotNull(project::setName, projectMetadataRequest.name()));
+    public Long updateProjectMetadata(UUID userId, String projectId, ProjectMetadataRequest projectMetadataRequest) {
+        Long revision = modify(userId, projectId, null,
+                project -> setIfNotNull(project::setName, projectMetadataRequest.name()));
         log.info("Metadata of project with id: {} was update successfully", projectId);
+        return revision;
     }
     
     public Long updateProjectData(

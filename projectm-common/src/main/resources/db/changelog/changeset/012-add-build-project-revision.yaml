@@ -1,0 +1,11 @@
+databaseChangeLog:
+  - changeSet:
+      id: 012-add-build-project-revision
+      author: overskam
+      changes:
+        - addColumn:
+            tableName: plugin_builds
+            columns:
+              - column:
+                  name: project_revision
+                  type: bigint

@@ -11,7 +11,9 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Component;
+import overskam.projectM.common.model.BuildSnapshot;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -35,6 +37,7 @@ public class MongoMigrations {
         Map<String, Consumer<MongoTemplate>> steps = new LinkedHashMap<>();
         steps.put("001-project-indexes", MongoMigrations::createProjectIndexes);
         steps.put("002-project-revision", MongoMigrations::addProjectRevision);
+        steps.put("003-build-snapshot-ttl", MongoMigrations::createSnapshotTtl);
         return steps;
     }
     
@@ -60,5 +63,11 @@ public class MongoMigrations {
     // Spring Data takes a document without a version for a new one and would try to insert it again
     private static void addProjectRevision(MongoTemplate mongo) {
         mongo.updateMulti(Query.query(Criteria.where("revision").exists(false)), Update.update("revision", 0L), PROJECTS);
+    }
+    
+    // The worker removes a snapshot after the build. This collects those of builds that never finished
+    private static void createSnapshotTtl(MongoTemplate mongo) {
+        mongo.indexOps(BuildSnapshot.COLLECTION).createIndex(new Index()
+                .on("createdAt", Sort.Direction.ASC).expire(Duration.ofDays(1)).named("idx_snapshot_ttl"));
     }
 }

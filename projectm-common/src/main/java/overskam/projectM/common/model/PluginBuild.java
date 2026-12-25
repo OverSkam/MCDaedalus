@@ -18,6 +18,12 @@ public class PluginBuild extends AbstractModel {
     @Column(name = "owner_id", nullable = false)
     private UUID ownerId;
     
+    /**
+     * Revision of the project this build was made from. Null for builds older than this column.
+     */
+    @Column(name = "project_revision")
+    private Long projectRevision;
+    
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
     private BuildStatus status = BuildStatus.QUEUED;

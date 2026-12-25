@@ -7,8 +7,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.support.TransactionTemplate;
 import overskam.projectM.common.model.Project;
 import overskam.projectM.dto.BuildQueuedResponse;
+import overskam.projectM.dto.ProjectMetadataRequest;
+import overskam.projectM.exception.NotFoundException;
 import overskam.projectM.repository.jpa.OutboxRepository;
 import overskam.projectM.repository.jpa.PluginBuildRepository;
+import overskam.projectM.repository.mongo.BuildSnapshotRepository;
 import overskam.projectM.repository.mongo.ProjectRepository;
 import overskam.projectM.service.OutboxRelay;
 import overskam.projectM.service.PluginBuildService;
@@ -40,6 +43,8 @@ class BuildPublishIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private PluginBuildRepository buildRepository;
     @Autowired
+    private BuildSnapshotRepository snapshotRepository;
+    @Autowired
     private TransactionTemplate transactionTemplate;
     
     private final UUID ownerId = UUID.randomUUID();
@@ -68,6 +73,27 @@ class BuildPublishIntegrationTest extends AbstractIntegrationTest {
         
         assertFalse(buildRepository.existsById(buildId));
         assertEquals(0, messagesAbout(projectId));
+    }
+    
+    @Test
+    @DisplayName("Builds the project as it was when the build was requested")
+    void keepsProjectOfTheRequest() {
+        String projectId = saveProject();
+        
+        UUID buildId = pluginBuildService.buildProject(ownerId, projectId).buildId();
+        projectService.updateProjectMetadata(ownerId, projectId, new ProjectMetadataRequest("Renamed"));
+        
+        assertEquals(ownerId.toString(), snapshotRepository.findById(buildId).orElseThrow().getProjectName());
+        assertEquals(0, buildRepository.findById(buildId).orElseThrow().getProjectRevision());
+        assertEquals(1, projectRepository.findById(projectId).orElseThrow().getRevision());
+    }
+    
+    @Test
+    @DisplayName("Does not build a project of another user")
+    void hidesProjectOfAnotherUser() {
+        String projectId = saveProject();
+        
+        assertThrows(NotFoundException.class, () -> pluginBuildService.buildProject(UUID.randomUUID(), projectId));
     }
     
     @Test

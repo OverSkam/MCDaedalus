@@ -28,7 +28,7 @@ Storage is split by what each store is good at:
 | Store | Owns |
 |---|---|
 | PostgreSQL | `users`, `verification_tokens`, `user_sessions`, `plugin_builds`, `outbox_messages` — anything relational or transactional |
-| MongoDB | Projects and their visual document (`projectData`), which is deeply nested and schemaless |
+| MongoDB | Projects and their visual document (`projectData`), which is deeply nested and schemaless; snapshots of projects that are being built |
 | Redis | `tokenVersion` cache, so JWT validation does not hit Postgres on every request; rate limit counters |
 | Object storage (S3 API) | Compiled JAR artifacts — S3Mock in development, Cloudflare R2 in production |
 | RabbitMQ | Compile, cleanup and mail queues, each with a dead-letter exchange |
@@ -40,7 +40,7 @@ POST /compile
    └─ row in plugin_builds (QUEUED) and a message in the outbox, in one transaction
         └─ outbox relay publishes the CompileTaskMessage and waits for the broker's confirm
              └─ worker atomically claims the build (QUEUED → RUNNING)
-                  └─ loads the project from Mongo, validates and compiles it in a child JVM
+                  └─ loads the snapshot of the project from Mongo, validates and compiles it in a child JVM
                        └─ uploads the JAR to object storage
                             └─ status SUCCESS (or FAILED with the reason)
 ```
@@ -335,6 +335,11 @@ it safe to take over a `RUNNING` build when the broker redelivers its message, w
 after the previous worker is gone. Because a bulk JPQL update bypasses the auditing listener, the
 modification timestamp is set explicitly in the query — otherwise stale builds would be
 invisible to the reaper.
+
+**A build compiles what the user saw.** The request copies the project into a snapshot, and the worker
+compiles that copy, so an edit made while the build waits does not slip in. The build keeps the
+`projectRevision` it was made from, which tells a client whether a finished JAR is still current. The
+snapshot is deleted after the build; a TTL index collects the ones left by builds that never finished.
 
 **One active build per project, enforced twice.** There is a check in application code, for
 a comprehensible error message, and a partial unique index over `QUEUED`/`RUNNING` rows,

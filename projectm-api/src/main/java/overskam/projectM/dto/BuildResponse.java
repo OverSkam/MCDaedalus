@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
+ * @param projectRevision revision of the project the build was made from, null for old builds
  * @param errorMessage text for a person; for failed validation it still carries the report list as
  *                     a JSON string, because that is what existing clients parse
  * @param errorDetails the same report list as real JSON, or null when the failure is not about validation
@@ -16,6 +17,7 @@ import java.util.UUID;
 public record BuildResponse (
         UUID id,
         String projectId,
+        Long projectRevision,
         BuildStatus status,
         String artifactKey,
         String errorMessage,
@@ -29,6 +31,7 @@ public record BuildResponse (
         return new BuildResponse(
                 build.getId(),
                 build.getProjectId(),
+                build.getProjectRevision(),
                 build.getStatus(),
                 build.getArtifactKey(),
                 build.getErrorMessage() != null ? build.getErrorMessage() : build.getErrorDetails(),

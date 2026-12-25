@@ -343,6 +343,7 @@ class ProjectControllerTest {
         @DisplayName("Answers 200 when the project is updated")
         void returnsOkResponse() throws Exception {
             UUID userId = UUID.randomUUID();
+            when(projectService.updateProjectMetadata(any(), any(), any())).thenReturn(7L);
             
             mockMvc.perform(patch("/api/v1/projects/abc123/metadata")
                             .with(asUser(userId))
@@ -353,7 +354,7 @@ class ProjectControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.message")
                             .value("Projects metadata was updated successfully"))
-                    .andExpect(jsonPath("$.data").isEmpty());
+                    .andExpect(jsonPath("$.data.revision").value(7));
             
             verify(projectService).updateProjectMetadata(userId, "abc123", new ProjectMetadataRequest("New Name"));
         }

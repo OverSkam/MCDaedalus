@@ -17,7 +17,7 @@ import overskam.projectM.common.mq.RabbitMqNames;
 import overskam.projectM.worker.AbstractWorkerIntegrationTest;
 import overskam.projectM.common.model.PluginBuild;
 import overskam.projectM.worker.repository.jpa.PluginBuildRepository;
-import overskam.projectM.worker.repository.mongo.ProjectRepository;
+import overskam.projectM.worker.repository.mongo.BuildSnapshotRepository;
 
 import java.time.Duration;
 import java.util.Optional;
@@ -34,7 +34,7 @@ class CompileTaskListenerTest extends AbstractWorkerIntegrationTest {
     static final RabbitMQContainer rabbit = new RabbitMQContainer("rabbitmq:4.4-management");
     
     @MockitoBean
-    private ProjectRepository projectRepository;
+    private BuildSnapshotRepository snapshotRepository;
     
     @Autowired
     private RabbitTemplate rabbitTemplate;
@@ -53,7 +53,7 @@ class CompileTaskListenerTest extends AbstractWorkerIntegrationTest {
         build.setStatus(BuildStatus.QUEUED);
         UUID buildId = pluginBuildRepository.save(build).getId();
         
-        when(projectRepository.findByIdAndOwnerId(projectId, ownerId)).thenThrow(new RuntimeException());
+        when(snapshotRepository.findById(buildId)).thenThrow(new RuntimeException());
         
         rabbitTemplate.convertAndSend(
                 RabbitMqNames.COMPILE_EXCHANGE,
@@ -69,12 +69,13 @@ class CompileTaskListenerTest extends AbstractWorkerIntegrationTest {
         PluginBuild failed = pluginBuildRepository.findByProjectId(projectId).getFirst();
         assertEquals(BuildStatus.FAILED, failed.getStatus());
         assertNotNull(failed.getErrorMessage());
-        verify(projectRepository, atLeast(2)).findByIdAndOwnerId(any(), any());
+        verify(snapshotRepository, atLeast(2)).findById(buildId);
+        verify(snapshotRepository, never()).deleteById(buildId);
     }
     
     @Test
-    @DisplayName("Marks the build failed and accepts the message when the project is gone")
-    void marksBuildFailedWhenProjectIsGone() {
+    @DisplayName("Marks the build failed and accepts the message when its snapshot is gone")
+    void marksBuildFailedWhenSnapshotIsGone() {
         UUID ownerId = UUID.randomUUID();
         String projectId = UUID.randomUUID().toString();
         PluginBuild build = new PluginBuild();
@@ -83,7 +84,7 @@ class CompileTaskListenerTest extends AbstractWorkerIntegrationTest {
         build.setStatus(BuildStatus.QUEUED);
         UUID buildId = pluginBuildRepository.save(build).getId();
         
-        when(projectRepository.findByIdAndOwnerId(projectId, ownerId)).thenReturn(Optional.empty());
+        when(snapshotRepository.findById(buildId)).thenReturn(Optional.empty());
         
         rabbitTemplate.convertAndSend(
                 RabbitMqNames.COMPILE_EXCHANGE,
@@ -94,10 +95,10 @@ class CompileTaskListenerTest extends AbstractWorkerIntegrationTest {
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
             PluginBuild updated = pluginBuildRepository.findByProjectId(projectId).getFirst();
             assertEquals(BuildStatus.FAILED, updated.getStatus());
-            assertEquals("Project no longer exists", updated.getErrorMessage());
+            assertEquals("The build is out of date, please start it again", updated.getErrorMessage());
         });
         
-        verify(projectRepository, times(1)).findByIdAndOwnerId(projectId, ownerId);
+        verify(snapshotRepository, times(1)).findById(buildId);
         assertNull(rabbitTemplate.receiveAndConvert(RabbitMqNames.COMPILE_DLQ, 1000));
     }
 }

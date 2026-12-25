@@ -71,15 +71,16 @@ public class ProjectController {
     }
     
     @PatchMapping("/{projectId}/metadata")
-    public ResponseEntity<ApiResponse<Void>> updateProjectsMetadata(
+    public ResponseEntity<ApiResponse<ProjectRevisionResponse>> updateProjectsMetadata(
             @AuthenticationPrincipal CustomUserDetails principal,
             @PathVariable String projectId,
             @RequestBody @Valid ProjectMetadataRequest projectMetadataRequest
     ) {
         UUID userId = principal.getUser().getId();
         log.info("User with id: {} is trying to update metadata of project with id: {}", userId, projectId);
-        projectService.updateProjectMetadata(userId, projectId, projectMetadataRequest);
-        return ResponseEntity.ok(new ApiResponse<>("Projects metadata was updated successfully", null));
+        Long newRevision = projectService.updateProjectMetadata(userId, projectId, projectMetadataRequest);
+        return ResponseEntity.ok(new ApiResponse<>(
+                "Projects metadata was updated successfully", new ProjectRevisionResponse(newRevision)));
     }
     
     @PatchMapping("/{projectId}/data")

@@ -17,8 +17,11 @@ import overskam.projectM.dto.BuildResponse;
 import overskam.projectM.exception.InvalidRequestException;
 import overskam.projectM.exception.NotFoundException;
 import overskam.projectM.exception.OwnershipException;
+import overskam.projectM.common.model.BuildSnapshot;
 import overskam.projectM.common.model.PluginBuild;
+import overskam.projectM.common.model.Project;
 import overskam.projectM.repository.jpa.PluginBuildRepository;
+import overskam.projectM.repository.mongo.BuildSnapshotRepository;
 import overskam.projectM.repository.mongo.ProjectRepository;
 import overskam.projectM.util.SortingUtil;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
@@ -26,6 +29,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -36,6 +40,7 @@ public class PluginBuildService {
     private final BuildQueuePublisher buildQueuePublisher;
     private final ProjectRepository projectRepository;
     private final PluginBuildRepository buildRepository;
+    private final BuildSnapshotRepository snapshotRepository;
     private final S3Presigner presigner;
     private final RateLimiter rateLimiter;
     private final RateLimitProperties limits;
@@ -67,8 +72,9 @@ public class PluginBuildService {
     
     @Transactional
     public BuildQueuedResponse buildProject(UUID userId, String projectId) {
-        if (!projectRepository.existsByIdAndOwnerId(projectId, userId))
-            throw new InvalidRequestException("Project doesn't exist or user doesn't have ownership");
+        Project project = projectRepository.findById(projectId)
+                .filter(found -> found.getOwnerId().equals(userId))
+                .orElseThrow(() -> new NotFoundException("Project not found"));
         
         if (buildRepository.existsByProjectIdAndStatusIn(projectId, List.of(BuildStatus.QUEUED, BuildStatus.RUNNING)))
             throw new InvalidRequestException("Build already in progress for this project");
@@ -78,7 +84,12 @@ public class PluginBuildService {
         PluginBuild build = new PluginBuild();
         build.setProjectId(projectId);
         build.setOwnerId(userId);
-        buildRepository.save(build);
+        build.setProjectRevision(project.getRevision());
+        buildRepository.saveAndFlush(build);
+        
+        // Mongo is not part of the transaction. If the rest fails, the TTL index removes the copy
+        snapshotRepository.save(new BuildSnapshot(
+                build.getId(), project.getName(), project.getProjectData(), Instant.now()));
         
         buildQueuePublisher.publish(new CompileTaskMessage(build.getId(), projectId, userId));
         log.info("Build was queued, buildId={}", build.getId());
