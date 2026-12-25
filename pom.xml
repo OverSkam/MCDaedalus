@@ -21,6 +21,8 @@
         <module>projectm-common</module>
         <module>projectm-api</module>
         <module>projectm-build-worker</module>
+        <!-- Last on purpose: it runs the packaged applications of the modules above -->
+        <module>projectm-e2e</module>
     </modules>
 
     <properties>

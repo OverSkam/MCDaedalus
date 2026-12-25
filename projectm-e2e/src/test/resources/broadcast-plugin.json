@@ -1,0 +1,52 @@
+{
+  "type" : "plugin",
+  "commandModules" : {
+    "teseoqxa" : {
+      "type" : "commandModule",
+      "id" : "teseoqxa",
+      "symbol" : "sakfrhgd",
+      "command" : "hello",
+      "description" : "",
+      "permission" : null,
+      "aliases" : [ ],
+      "consoleAllowed" : false,
+      "variableAnnotations" : {
+        "eqrknvii" : "Player"
+      },
+      "standaloneVariables" : [ {
+        "type" : "playerVariable",
+        "id" : "sfqvnwie",
+        "symbol" : "eqrknvii"
+      } ],
+      "canvas" : {
+        "type" : "moduleCanvas",
+        "id" : "ayxbfjkz",
+        "symbol" : "amhsbbfk",
+        "entryStatementId" : "vaarrxyb",
+        "definedVariables" : [ ],
+        "statements" : {
+          "vaarrxyb" : {
+            "type" : "canvasPositional",
+            "id" : "gevpiqlo",
+            "x" : 0.0,
+            "y" : 0.0,
+            "element" : {
+              "type" : "broadcastMessageStatement",
+              "id" : "vaarrxyb",
+              "symbol" : "csidtayd",
+              "initialExpression" : {
+                "type" : "textExpression",
+                "id" : "tfwkyuvk",
+                "value" : "Hello from the end-to-end test"
+              },
+              "resolvedResults" : { }
+            }
+          }
+        },
+        "expressions" : { }
+      }
+    }
+  },
+  "functionModules" : { },
+  "eventModules" : { }
+}

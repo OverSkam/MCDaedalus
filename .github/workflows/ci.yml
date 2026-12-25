@@ -22,7 +22,7 @@ jobs:
           server-password: MAVEN_TOKEN
 
       - name: Run all tests
-        run: ./mvnw -B test
+        run: ./mvnw -B verify
         env:
           MAVEN_USERNAME: ${{ github.actor }}
           MAVEN_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}

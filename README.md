@@ -157,6 +157,16 @@ resolves from the local repository, so `install` has to happen first. Note the a
 `-am`: adding it makes Maven run the goal against `projectm-parent`, a POM-packaged aggregator
 with no application class, and the run fails with `NoClassDefFoundError: SpringApplication`.
 
+### Tests
+
+```bash
+./mvnw clean verify
+```
+
+They need Docker. `test` runs the tests of each module against real databases in containers. `verify`
+also builds the images of both applications and walks the whole way of a user: register, follow the link
+in the email, save a project, build it, download the JAR.
+
 ---
 
 ## Configuration
@@ -405,9 +415,6 @@ Honest state of things rather than a roadmap.
   takes up to `COMPILER_MAX_HEAP_MB` plus overhead, and `WORKER_MEMORY` has to grow with it.
 - **The runtime jar is a binary in git** (`projectm-build-worker/libs`) and has to be updated by hand
   together with `visual-core`, until it is published as a versioned artifact.
-- **No test runs a complete build.** A real `visual-core` compile followed by an upload to S3Mock and
-  a download through the signed link is not covered; the compiler process is tested separately from
-  the listener.
 - **Builds are not byte-reproducible.** The Spigot API dependency is a snapshot.
 - **The AWS SDK is pinned to 2.29.52.** From 2.30 the S3 client sends integrity headers that
   Cloudflare R2 rejects unless checksum calculation is configured down to `WHEN_REQUIRED`.
@@ -422,6 +429,7 @@ projectm-common/         shared DTOs, entities, queue topology
 projectm-api/            REST API
 projectm-build-worker/   compile worker
   libs/                  runtime jar bundled into compiled plugins
+projectm-e2e/            end-to-end test over the Docker images of both applications
 docker-compose.yaml      local infrastructure and both applications
 docker-compose.prod.yaml production stack: no object-storage container, no exposed databases
 scripts/backup.sh        database backups
