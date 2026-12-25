@@ -14,6 +14,7 @@ import org.springframework.util.unit.DataSize;
 import org.springframework.web.filter.OncePerRequestFilter;
 import overskam.projectM.config.ProjectLimits;
 import overskam.projectM.dto.ApiResponse;
+import overskam.projectM.enums.ErrorCode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -40,7 +41,7 @@ public class RequestSizeFilter extends OncePerRequestFilter {
         if (request.getContentLengthLong() > maxBytes) {
             response.setStatus(HttpStatus.CONTENT_TOO_LARGE.value());
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            objectMapper.writeValue(response.getWriter(), new ApiResponse<>("Request is too large", null));
+            objectMapper.writeValue(response.getWriter(), ApiResponse.error(ErrorCode.TOO_LARGE, "Request is too large"));
             return;
         }
         

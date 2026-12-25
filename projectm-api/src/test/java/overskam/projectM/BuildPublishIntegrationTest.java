@@ -8,6 +8,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import overskam.projectM.common.model.Project;
 import overskam.projectM.dto.BuildQueuedResponse;
 import overskam.projectM.dto.ProjectMetadataRequest;
+import overskam.projectM.enums.ErrorCode;
+import overskam.projectM.exception.ConflictException;
 import overskam.projectM.exception.NotFoundException;
 import overskam.projectM.repository.jpa.OutboxRepository;
 import overskam.projectM.repository.jpa.PluginBuildRepository;
@@ -17,7 +19,12 @@ import overskam.projectM.service.OutboxRelay;
 import overskam.projectM.service.PluginBuildService;
 import overskam.projectM.service.ProjectService;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -86,6 +93,29 @@ class BuildPublishIntegrationTest extends AbstractIntegrationTest {
         assertEquals(ownerId.toString(), snapshotRepository.findById(buildId).orElseThrow().getProjectName());
         assertEquals(0, buildRepository.findById(buildId).orElseThrow().getProjectRevision());
         assertEquals(1, projectRepository.findById(projectId).orElseThrow().getRevision());
+    }
+    
+    @Test
+    @DisplayName("Answers with a conflict to a second build, even when both are requested at once")
+    void refusesConcurrentBuilds() throws Exception {
+        String projectId = saveProject();
+        int requests = 5;
+        
+        List<Future<BuildQueuedResponse>> answers;
+        try (ExecutorService pool = Executors.newFixedThreadPool(requests)) {
+            answers = pool.invokeAll(Collections.nCopies(requests,
+                    () -> pluginBuildService.buildProject(ownerId, projectId)));
+        }
+        
+        int queued = 0;
+        for (Future<BuildQueuedResponse> answer : answers) {
+            if (answer.state() == Future.State.SUCCESS)
+                queued++;
+            else
+                assertEquals(ErrorCode.BUILD_IN_PROGRESS,
+                        assertInstanceOf(ConflictException.class, answer.exceptionNow()).getCode());
+        }
+        assertEquals(1, queued);
     }
     
     @Test

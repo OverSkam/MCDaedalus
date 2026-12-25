@@ -14,6 +14,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import overskam.projectM.dto.ApiResponse;
+import overskam.projectM.enums.ErrorCode;
 import overskam.projectM.filter.JwtFilter;
 import overskam.projectM.filter.RequestSizeFilter;
 import tools.jackson.databind.ObjectMapper;
@@ -41,7 +42,8 @@ public class SecurityConfig {
                 .exceptionHandling(e -> e.authenticationEntryPoint((request, response, authException) -> {
                     response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                     response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                    objectMapper.writeValue(response.getWriter(), new ApiResponse<>("Authentication required", null));
+                    objectMapper.writeValue(response.getWriter(), 
+                            ApiResponse.error(ErrorCode.AUTHENTICATION_REQUIRED, "Authentication required"));
                 }))
                 .authorizeHttpRequests(authRequests -> authRequests
                         .requestMatchers("/api/v1/auth/logout-all").authenticated()

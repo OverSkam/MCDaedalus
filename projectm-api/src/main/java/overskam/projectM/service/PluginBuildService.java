@@ -3,6 +3,7 @@ package overskam.projectM.service;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -14,7 +15,8 @@ import overskam.projectM.config.RateLimitProperties;
 import overskam.projectM.dto.ArtifactResponse;
 import overskam.projectM.dto.BuildQueuedResponse;
 import overskam.projectM.dto.BuildResponse;
-import overskam.projectM.exception.InvalidRequestException;
+import overskam.projectM.enums.ErrorCode;
+import overskam.projectM.exception.ConflictException;
 import overskam.projectM.exception.NotFoundException;
 import overskam.projectM.exception.OwnershipException;
 import overskam.projectM.common.model.BuildSnapshot;
@@ -55,12 +57,13 @@ public class PluginBuildService {
     
     public Page<BuildResponse> getBuilds(UUID userId, String projectId, int page, int size, String sortBy, String sortDirection) {
         Sort sort = SortingUtil.forBuilds(sortBy, sortDirection);
-        log.info("Builds for project with id: {} was fetched successfully", projectId);
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         int safePage = Math.max(0, page);
-        return buildRepository.findByProjectIdAndOwnerId(
+        Page<BuildResponse> builds = buildRepository.findByProjectIdAndOwnerId(
                         projectId, userId, PageRequest.of(safePage, safeSize, sort))
                 .map(BuildResponse::from);
+        log.info("Builds for project with id: {} was fetched successfully", projectId);
+        return builds;
     }
     
     public BuildResponse getBuild(UUID userId, String projectId, UUID buildId) {
@@ -77,7 +80,7 @@ public class PluginBuildService {
                 .orElseThrow(() -> new NotFoundException("Project not found"));
         
         if (buildRepository.existsByProjectIdAndStatusIn(projectId, List.of(BuildStatus.QUEUED, BuildStatus.RUNNING)))
-            throw new InvalidRequestException("Build already in progress for this project");
+            throw buildInProgress();
         
         rateLimiter.check("build", userId.toString(), limits.buildsPerUser());
         
@@ -85,7 +88,12 @@ public class PluginBuildService {
         build.setProjectId(projectId);
         build.setOwnerId(userId);
         build.setProjectRevision(project.getRevision());
-        buildRepository.saveAndFlush(build);
+        try {
+            buildRepository.saveAndFlush(build);
+        } catch (DataIntegrityViolationException e) {
+            // Two requests passed the check above together, the unique index let only one through
+            throw buildInProgress();
+        }
         
         // Mongo is not part of the transaction. If the rest fails, the TTL index removes the copy
         snapshotRepository.save(new BuildSnapshot(
@@ -95,6 +103,10 @@ public class PluginBuildService {
         log.info("Build was queued, buildId={}", build.getId());
         
         return new BuildQueuedResponse(build.getId());
+    }
+    
+    private static ConflictException buildInProgress() {
+        return new ConflictException(ErrorCode.BUILD_IN_PROGRESS, "Build already in progress for this project");
     }
     
     public ArtifactResponse getArtifact(UUID userId, String projectId, UUID buildId) {

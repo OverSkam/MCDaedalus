@@ -265,7 +265,9 @@ reference.
 
 All routes are under `/api/v1`. Everything except the auth endpoints requires a
 `Authorization: Bearer <token>` header. Every response — success or failure — is wrapped in
-`{ "message": "...", "data": ... }`.
+`{ "message": "...", "data": ... }`. Failures also carry a `code`, such as `BUILD_IN_PROGRESS` or
+`EMAIL_NOT_VERIFIED` (all of them are in `ErrorCode`). Clients should decide by the code: messages are
+written for people and may change.
 
 **Authentication**
 

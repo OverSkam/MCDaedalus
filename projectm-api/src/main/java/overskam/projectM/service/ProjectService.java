@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import overskam.projectM.common.dto.ProjectDeletedMessage;
 import overskam.projectM.config.ProjectLimits;
 import overskam.projectM.dto.*;
+import overskam.projectM.enums.ErrorCode;
 import overskam.projectM.exception.ConflictException;
 import overskam.projectM.exception.InvalidRequestException;
 import overskam.projectM.exception.NotFoundException;
@@ -39,11 +40,13 @@ public class ProjectService {
     public Page<ProjectNameResponse> getProjectsList(
             UUID userId, int page, int size, String sortBy, String sortDirection) {
         Sort sort = SortingUtil.forProjects(sortBy, sortDirection);
-        log.info("Fetch of projects list for user with id: {} was successful", userId);
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         int safePage = Math.max(0, page);
-        return projectRepository.findProjectNamesByOwnerId(userId, PageRequest.of(safePage, safeSize, sort))
+        Page<ProjectNameResponse> projects = projectRepository
+                .findProjectNamesByOwnerId(userId, PageRequest.of(safePage, safeSize, sort))
                 .map(project -> new ProjectNameResponse(project.getId(), project.getName()));
+        log.info("Fetch of projects list for user with id: {} was successful", userId);
+        return projects;
     }
     
     public ProjectResponse getProject(UUID userId, String projectId) {
@@ -66,7 +69,8 @@ public class ProjectService {
     
     public ProjectCreatedResponse createProject(UUID userId, String projectName) {
         if (projectRepository.countByOwnerId(userId) >= limits.projectsPerUser())
-            throw new InvalidRequestException("Project limit reached: " + limits.projectsPerUser());
+            throw new InvalidRequestException(
+                    ErrorCode.PROJECT_LIMIT_REACHED, "Project limit reached: " + limits.projectsPerUser());
         
         Project project = new Project();
         project.setOwnerId(userId);
@@ -117,7 +121,7 @@ public class ProjectService {
         for (int attempt = 1; ; attempt++) {
             Project project = fetchOrThrow(userId, projectId);
             if (expectedRevision != null && !expectedRevision.equals(project.getRevision()))
-                throw new ConflictException(CONFLICT_MESSAGE);
+                throw new ConflictException(ErrorCode.PROJECT_CHANGED, CONFLICT_MESSAGE);
             
             change.accept(project);
             try {
@@ -125,7 +129,7 @@ public class ProjectService {
                 return project.getRevision();
             } catch (OptimisticLockingFailureException e) {
                 if (expectedRevision != null || attempt == MAX_SAVE_ATTEMPTS)
-                    throw new ConflictException(CONFLICT_MESSAGE);
+                    throw new ConflictException(ErrorCode.PROJECT_CHANGED, CONFLICT_MESSAGE);
             }
         }
     }

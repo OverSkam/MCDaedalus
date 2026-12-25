@@ -13,6 +13,7 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import overskam.projectM.dto.ApiResponse;
+import overskam.projectM.enums.ErrorCode;
 import overskam.projectM.exception.NotFoundException;
 import overskam.projectM.model.CustomUserDetails;
 import overskam.projectM.service.TokenVersionService;
@@ -75,6 +76,6 @@ public class JwtFilter extends OncePerRequestFilter {
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8);
-        objectMapper.writeValue(response.getWriter(), new ApiResponse<>(message, null));
+        objectMapper.writeValue(response.getWriter(), ApiResponse.error(ErrorCode.SESSION_EXPIRED, message));
     }
 }

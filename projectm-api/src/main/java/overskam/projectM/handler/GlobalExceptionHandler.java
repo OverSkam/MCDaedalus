@@ -17,6 +17,7 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import overskam.projectM.dto.ApiResponse;
+import overskam.projectM.enums.ErrorCode;
 import overskam.projectM.exception.ApiException;
 import overskam.projectM.exception.TooManyRequestsException;
 import overskam.projectM.filter.RequestIdFilter;
@@ -38,43 +39,52 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             String message = e instanceof ErrorResponse errorResponse && errorResponse.getBody().getDetail() != null
                     ? errorResponse.getBody().getDetail()
                     : HttpStatus.valueOf(statusCode.value()).getReasonPhrase();
-            body = new ApiResponse<>(message, null);
+            body = ApiResponse.error(codeOf(statusCode), message);
         }
         return super.handleExceptionInternal(e, body, headers, statusCode, request);
+    }
+    
+    private static ErrorCode codeOf(HttpStatusCode status) {
+        return switch (status.value()) {
+            case 404 -> ErrorCode.NOT_FOUND;
+            case 413 -> ErrorCode.TOO_LARGE;
+            default -> status.is5xxServerError() ? ErrorCode.INTERNAL_ERROR : ErrorCode.INVALID_REQUEST;
+        };
     }
 
     @ExceptionHandler(TooManyRequestsException.class)
     public ResponseEntity<ApiResponse<Void>> handleTooManyRequests(TooManyRequestsException e) {
         return ResponseEntity.status(e.getStatus())
                 .header(HttpHeaders.RETRY_AFTER, Long.toString(e.getRetryAfterSeconds()))
-                .body(new ApiResponse<>(e.getMessage(), null));
+                .body(ApiResponse.error(e.getCode(), e.getMessage()));
     }
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiResponse<Void>> handleApiException(ApiException e) {
         log.warn("[{}]: {}", e.getClass().getSimpleName(), e.getMessage());
-        return ResponseEntity.status(e.getStatus()).body(new ApiResponse<>(e.getMessage(), null));
+        return ResponseEntity.status(e.getStatus()).body(ApiResponse.error(e.getCode(), e.getMessage()));
     }
 
     @ExceptionHandler(DisabledException.class)
     public ResponseEntity<ApiResponse<Void>> handleDisabled(DisabledException e) {
         log.warn("Disabled exception [DisabledException]: ", e);
 
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ApiResponse<>(e.getMessage(), null));
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ApiResponse.error(ErrorCode.EMAIL_NOT_VERIFIED, e.getMessage()));
     }
     
     @ExceptionHandler(OptimisticLockingFailureException.class)
     public ResponseEntity<ApiResponse<Void>> handleConcurrentChange(OptimisticLockingFailureException e) {
         log.warn("Concurrent change: {}", e.getMessage());
         return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(new ApiResponse<>("The resource was changed at the same time, try again", null));
+                .body(ApiResponse.error(ErrorCode.CONFLICT, "The resource was changed at the same time, try again"));
     }
     
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiResponse<Void>> handleConflict(DataIntegrityViolationException e) {
         log.warn("Data integrity violation", e);
         return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(new ApiResponse<>("Resource already exists", null));
+                .body(ApiResponse.error(ErrorCode.CONFLICT, "Resource already exists"));
     }
     
     @Override
@@ -88,7 +98,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                         err -> Objects.requireNonNullElse(err.getDefaultMessage(), "invalid"),
                         (a, b) -> a));
         
-        return handleExceptionInternal(ex, new ApiResponse<>("Validation failed", errors), headers, status, request);
+        return handleExceptionInternal(ex, new ApiResponse<>("Validation failed", errors, ErrorCode.VALIDATION_FAILED), headers, status, request);
     }
     
     @Override
@@ -97,20 +107,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             HttpStatusCode status, WebRequest request) {
         
         log.warn("Malformed request body: {}", ex.getMostSpecificCause().getMessage());
-        return handleExceptionInternal(ex, new ApiResponse<>("Malformed request body", null), headers, status, request);
+        return handleExceptionInternal(ex, ApiResponse.error(ErrorCode.INVALID_REQUEST, "Malformed request body"), headers, status, request);
     }
     
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ApiResponse<Map<String, String>>> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
         return ResponseEntity.badRequest()
-                .body(new ApiResponse<>("Invalid parameter", Map.of(e.getName(), "invalid value")));
+                .body(new ApiResponse<>("Invalid parameter", Map.of(e.getName(), "invalid value"), ErrorCode.INVALID_REQUEST));
     }
     
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ApiResponse<Void>> handleAuth(AuthenticationException e) {
         log.warn("Authentication failed: {}", e.getClass().getSimpleName());
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(new ApiResponse<>("Invalid credentials", null));
+                .body(ApiResponse.error(ErrorCode.INVALID_CREDENTIALS, "Invalid credentials"));
     }
     
     @ExceptionHandler(Exception.class)
@@ -119,6 +129,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         String traceId = Objects.requireNonNullElse(MDC.get(RequestIdFilter.MDC_KEY), "unknown");
         log.error("Unhandled exception, traceId={}", traceId, e);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(new ApiResponse<>("Internal error", Map.of("traceId", traceId)));
+                .body(new ApiResponse<>("Internal error", Map.of("traceId", traceId), ErrorCode.INTERNAL_ERROR));
     }
 }

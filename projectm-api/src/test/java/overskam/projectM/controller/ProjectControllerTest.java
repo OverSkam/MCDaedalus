@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import overskam.projectM.config.SecurityConfig;
 import overskam.projectM.dto.*;
+import overskam.projectM.enums.ErrorCode;
 import overskam.projectM.exception.ConflictException;
 import overskam.projectM.exception.NotFoundException;
 import overskam.projectM.exception.OwnershipException;
@@ -506,7 +507,7 @@ class ProjectControllerTest {
         @DisplayName("Answers 409 when someone else saved in between")
         void returnsConflictForStaleRevision() throws Exception {
             when(projectService.updateProjectData(any(), any(), any(), any()))
-                    .thenThrow(new ConflictException("changed"));
+                    .thenThrow(new ConflictException(ErrorCode.PROJECT_CHANGED, "changed"));
             
             mockMvc.perform(patch("/api/v1/projects/abc123/data?revision=2")
                             .with(asUser(UUID.randomUUID()))

@@ -49,7 +49,8 @@ class AuthFlowIntegrationTest extends AbstractIntegrationTest {
         String token = createAndLogin();
         
         mockMvc.perform(get("/api/v1/projects").header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").doesNotExist());
     }
     
     @Test
@@ -124,9 +125,13 @@ class AuthFlowIntegrationTest extends AbstractIntegrationTest {
         String email = UUID.randomUUID() + "@test.com";
         saveUser(email, false);
         
-        login(email, "wrongPassword").andExpect(status().isUnauthorized());
+        login(email, "wrongPassword")
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
         login(UUID.randomUUID() + "@test.com", "wrongPassword").andExpect(status().isUnauthorized());
-        login(email, "longPassword").andExpect(status().isForbidden());
+        login(email, "longPassword")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
     }
     
     @Test
