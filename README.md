@@ -348,8 +348,11 @@ block the project. A scheduled reaper remains as the last resort for anything th
 
 **Compilation runs in a separate process.** The worker holds credentials for every store, and the
 compiler works on user input, so each compile gets its own JVM with an empty environment, a heap
-limit and a timeout. A compile that hangs or runs out of memory fails that build only. It is
-defence in depth rather than a sandbox: the child shares the container's file system and network.
+limit and a timeout. A compile that hangs or runs out of memory fails that build only. An empty
+environment alone would not hide the credentials, because on Linux a process can read the environment
+of its parent through `/proc`; the worker image closes that by making the `java` binary executable but
+not readable, which keeps the worker's process closed to others of the same user. It is defence in
+depth rather than a sandbox: the child shares the container's file system and network.
 
 **The JAR is handed over as a signed link, not as bytes.** The artifact endpoint answers with
 a presigned URL, valid for ten minutes, and the browser fetches the object straight from

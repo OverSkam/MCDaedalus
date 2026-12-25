@@ -1,5 +1,6 @@
 package overskam.projectM.worker.compiler;
 
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -33,6 +34,16 @@ public class IsolatedCompiler {
     
     private final CompilerProperties properties;
     private final ObjectMapper objectMapper;
+    
+    /**
+     * An empty environment for the child is not enough on Linux: a process may read the environment of
+     * any other process of the same user, unless that one is protected as in the Dockerfile.
+     */
+    @PostConstruct
+    void warnWhenCredentialsAreExposed() {
+        if (Files.isReadable(Path.of("/proc/self/environ")))
+            log.warn("The compiler process can read the credentials of this worker. Run it from its Docker image");
+    }
     
     public CompileResult compile(String projectName, Map<String, Object> projectData) throws IOException {
         Path workDir = Files.createTempDirectory("compile-");
