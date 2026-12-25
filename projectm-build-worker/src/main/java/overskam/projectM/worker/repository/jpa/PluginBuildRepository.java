@@ -1,9 +1,11 @@
 package overskam.projectM.worker.repository.jpa;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 import overskam.projectM.common.enums.BuildStatus;
 import overskam.projectM.common.model.PluginBuild;
 
@@ -13,6 +15,26 @@ import java.util.UUID;
 
 public interface PluginBuildRepository extends JpaRepository<PluginBuild, UUID> {
     List<PluginBuild> findByProjectId(String projectId);
+    
+    /**
+     * Builds whose JAR may be removed: old ones, except the newest JAR of every project.
+     */
+    @Query("""
+        SELECT b FROM PluginBuild b
+         WHERE b.artifactKey IS NOT NULL AND b.createDate < :threshold
+           AND EXISTS (SELECT 1 FROM PluginBuild newer
+                        WHERE newer.projectId = b.projectId
+                          AND newer.artifactKey IS NOT NULL
+                          AND newer.createDate > b.createDate)
+         ORDER BY b.createDate
+        """)
+    List<PluginBuild> findWithExpiredArtifact(@Param("threshold") LocalDateTime threshold, Limit limit);
+    
+    // The modification time stays as it is, clients see it as the time the build finished
+    @Modifying(clearAutomatically = true)
+    @Transactional
+    @Query("UPDATE PluginBuild b SET b.artifactKey = NULL WHERE b.id = :id")
+    void forgetArtifact(@Param("id") UUID id);
     
     @Modifying(clearAutomatically = true)
     @Query("""

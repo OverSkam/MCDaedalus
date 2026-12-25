@@ -88,6 +88,17 @@ class ArtifactDownloadIntegrationTest extends AbstractIntegrationTest {
                 pluginBuildService.getArtifact(build.getOwnerId(), build.getProjectId(), build.getId()));
     }
     
+    @Test
+    @DisplayName("Refuses to hand out a link to a JAR that was cleaned up")
+    void throwsNotFoundWhenArtifactWasRemoved() {
+        PluginBuild build = saveBuild(BuildStatus.SUCCESS);
+        build.setArtifactKey(null);
+        buildRepository.save(build);
+        
+        assertThrowsExactly(NotFoundException.class, () ->
+                pluginBuildService.getArtifact(build.getOwnerId(), build.getProjectId(), build.getId()));
+    }
+    
     private PluginBuild saveBuild(BuildStatus status) {
         UUID userId = UUID.randomUUID();
         String projectId = UUID.randomUUID().toString();

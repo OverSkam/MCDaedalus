@@ -51,6 +51,8 @@ app:
     endpoint: ${S3_ENDPOINT:http://localhost:9000}
     access-key: ${S3_ACCESS_KEY:projectm}
     secret-key: ${S3_SECRET_KEY:projectm123}
+    # The newest JAR of a project is kept even when it is older
+    retention: ${ARTIFACT_RETENTION:30d}
   compiler:
     spigot-api-path: ${SPIGOT_API_PATH:projectm-build-worker/target/libs/spigot-api.jar}
     visual-runtime-path: ${VISUAL_RUNTIME_PATH:projectm-build-worker/libs/visual-runtime.jar}

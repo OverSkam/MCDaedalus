@@ -113,6 +113,8 @@ public class PluginBuildService {
         PluginBuild build = fetchOrThrow(userId, projectId, buildId);
         if (!build.getStatus().equals(BuildStatus.SUCCESS))
             throw new NotFoundException("Artifact is available only for successful builds");
+        if (build.getArtifactKey() == null)
+            throw new NotFoundException("The JAR of this old build was removed, build the project again");
         
         GetObjectRequest getObject = GetObjectRequest.builder()
                 .bucket(bucket)

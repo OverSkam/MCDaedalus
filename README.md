@@ -175,6 +175,7 @@ environment variables or `.env`.
 | `RATE_LIMIT_MAIL_PER_EMAIL` / `RATE_LIMIT_MAIL_PER_IP` | `3` per 15 min / `20` per hour | Verification and reset emails |
 | `OUTBOX_POLL_INTERVAL` | `1s` | How often stored messages are sent to RabbitMQ |
 | `COMPILER_TIMEOUT` / `COMPILER_MAX_HEAP_MB` | `2m` / `384` | Limits of one compilation (worker) |
+| `ARTIFACT_RETENTION` | `30d` | Age at which JARs are deleted; the newest JAR of every project stays (worker) |
 | `WORKER_MEMORY` / `WORKER_CPUS` | `1280m` / `1` | Container limits of the worker, read by compose |
 | `SPRING_PROFILES_ACTIVE` | `local` | `local` uses Mailtrap, `prod` uses Resend |
 | `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | `localhost:5432` / `postgres` / `1` | PostgreSQL |
@@ -365,6 +366,9 @@ environment alone would not hide the credentials, because on Linux a process can
 of its parent through `/proc`; the worker image closes that by making the `java` binary executable but
 not readable, which keeps the worker's process closed to others of the same user. It is defence in
 depth rather than a sandbox: the child shares the container's file system and network.
+
+**Old JARs are deleted.** An hourly job removes artifacts older than `ARTIFACT_RETENTION`, except the
+newest one of each project. The build stays in the history with an empty `artifactKey`.
 
 **The JAR is handed over as a signed link, not as bytes.** The artifact endpoint answers with
 a presigned URL, valid for ten minutes, and the browser fetches the object straight from
